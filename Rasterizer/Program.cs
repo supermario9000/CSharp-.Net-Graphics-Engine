@@ -1,4 +1,7 @@
-﻿//struct/class darau public dėl paprastumo dirbti
+﻿using System;
+using System.Diagnostics;
+using System.Threading;
+//struct/class darau public dėl paprastumo dirbti
 //visi jų kintamieji nustatyti public, nes kitaip jie būtų default - private
 public class Image
 {
@@ -89,31 +92,58 @@ public class Image
 
 	public void DrawLineBresenham(int ax, int ay, int bx, int by, Pixel color)//is tinyrenderer pamokos.
 	{
-		bool steep = abs(ax - bx) < abs(ay - by);
-		if (steep)
+		bool steep = Math.Abs(ax - bx) < Math.Abs(ay - by);
+		if (steep) //status linija: sukeičiame x ir y, kad visada eitume per ilgesnę ašį
 		{
-			swap(ax, ay);
-			swap(bx, by);
+			(ax, ay) = (ay, ax);
+			(bx, by) = (by, bx);
 		}
-		if (ax > bx)
+		if (ax > bx) //visada piešiame iš kairės į dešinę
 		{
-			swap(ax, bx);
-			swap(ay, by);
+			(ax, bx) = (bx, ax);
+			(ay, by) = (by, ay);
 		}
+
+		int dx = bx - ax;
+		int dy = Math.Abs(by - ay);
+		int yStep;
+		if (by > ay)
+		{
+			yStep = 1;
+		}
+		else
+		{
+			yStep = -1;
+		}
+
 		int y = ay;
 		int ierror = 0;
-		for (int x=ax; x<=bx; x++)
+		for (int x = ax; x <= bx; x++)
 		{
-			float t = (x - ax) / static_cast<float>(bx-ax);
-			if(steep)
-				ekranas[y * width + x] = color;
-			else
-				ekranas[x * height + y] = color;
-			ierror += 2 * abs(by-ay);
-			if(ierror > bx - ax)
+			//tikros koordinatės: jei linija stati, x ir y sukeičiame atgal
+			int px;
+			int py;
+			if (steep)
 			{
-				y += by > ay ? 1: -1; //if (by>ay) y=1, else -1
-				ierror -= 2 * (bx-ax);
+				px = y;
+				py = x;
+			}
+			else
+			{
+				px = x;
+				py = y;
+			}
+
+			if (px >= 0 && px < width && py >= 0 && py < height)
+			{
+				ekranas[py * width + px] = color;
+			}
+
+			ierror += 2 * dy;
+			if (ierror > dx) //paklaida viršijo pusę pikselio - pereiname į kitą eilutę
+			{
+				y += yStep;
+				ierror -= 2 * dx;
 			}
 		}
 	} 
@@ -147,7 +177,7 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 	const string OutputFolder = "Images";
 	static void Main()
 	{
-		
+		PagrindiniaiEksperimentai();
 	}
 
 	static void Print (Image img)
@@ -174,7 +204,73 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		//eksperimentas 8
 		//tikslas - palyginti liniju brezimo algoritmus (DrawLine ir DrawLineBresenham)
 		//tikrinami rodikliai: liniju testinumas, algoritmo veikimo laikas.
-		
+		//tyrimo budas - 256x256 nuotrauka uzpildysime 10mln, 20mln ir 30mln atsitiktiniu liniju.
+		int[] lineCounts = { 10000000, 20000000, 30000000 };
+		Image imgDL = new Image(256, 256);
+		Image imgDLB = new Image(256, 256);
+		Stopwatch stopWatch = new Stopwatch();
+
+		for (int i = 0; i < lineCounts.Length; i++)
+		{
+			int seed = i; //tas pats seed abiem algoritmams - abu gauna lygiai tas pačias linijas ir spalvas
+			Console.WriteLine($"Experiment 8.{i + 1}: {lineCounts[i]} lines");
+
+			imgDL.Clear();
+			stopWatch.Restart(); //Restart nunulina laiką; Start tęstų skaičiavimą nuo praeito karto
+			DrawRandomLines(imgDL, lineCounts[i], seed, false);
+			stopWatch.Stop();
+			Console.WriteLine($"  DrawLine:          {stopWatch.Elapsed.TotalSeconds:F2} s");
+			SaveImageAsPPM(imgDL, "8_dl_" + (i + 1));
+
+			imgDLB.Clear();
+			stopWatch.Restart();
+			DrawRandomLines(imgDLB, lineCounts[i], seed, true);
+			stopWatch.Stop();
+			Console.WriteLine($"  DrawLineBresenham: {stopWatch.Elapsed.TotalSeconds:F2} s");
+			SaveImageAsPPM(imgDLB, "8_dlb_" + (i + 1));
+
+			Console.WriteLine($"  Different pixels:  {CountDifferentPixels(imgDL, imgDLB)} of {imgDL.width * imgDL.height}");
+		}
+	}
+
+	//nupiešia count atsitiktinių linijų. Tas pats seed visada duoda tas pačias linijas.
+	static void DrawRandomLines(Image img, int count, int seed, bool useBresenham)
+	{
+		Random random = new Random(seed);
+		for (int j = 0; j < count; j++)
+		{
+			int x0 = random.Next(img.width);
+			int y0 = random.Next(img.height);
+			int x1 = random.Next(img.width);
+			int y1 = random.Next(img.height);
+			Pixel color = new Pixel((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256), 255);
+
+			if (useBresenham)
+			{
+				img.DrawLineBresenham(x0, y0, x1, y1, color);
+			}
+			else
+			{
+				img.DrawLine(x0, y0, x1, y1, color);
+			}
+		}
+	}
+
+	//suskaičiuoja, kiek pikselių skiriasi tarp dviejų vienodo dydžio nuotraukų
+	static int CountDifferentPixels(Image a, Image b)
+	{
+		int different = 0;
+		for (int y = 0; y < a.height; y++)
+		{
+			for (int x = 0; x < a.width; x++)
+			{
+				if (!a.GetPixel(x, y).Equals(b.GetPixel(x, y)))
+				{
+					different++;
+				}
+			}
+		}
+		return different;
 	}
 
 	static void PamirstiEksperimentai()
