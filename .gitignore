@@ -1,0 +1,9 @@
+# .NET build output (any project folder)
+bin/
+obj/
+
+# generated images
+*.ppm
+
+# editor folders
+.vs/

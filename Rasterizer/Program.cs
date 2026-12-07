@@ -86,7 +86,39 @@ public class Image
 			}
 		}
 	}
-}
+
+	public void DrawLineBresenham(int ax, int ay, int bx, int by, Pixel color)//is tinyrenderer pamokos.
+	{
+		bool steep = abs(ax - bx) < abs(ay - by);
+		if (steep)
+		{
+			swap(ax, ay);
+			swap(bx, by);
+		}
+		if (ax > bx)
+		{
+			swap(ax, bx);
+			swap(ay, by);
+		}
+		int y = ay;
+		int ierror = 0;
+		for (int x=ax; x<=bx; x++)
+		{
+			float t = (x - ax) / static_cast<float>(bx-ax);
+			if(steep)
+				ekranas[y * width + x] = color;
+			else
+				ekranas[x * height + y] = color;
+			ierror += 2 * abs(by-ay);
+			if(ierror > bx - ax)
+			{
+				y += by > ay ? 1: -1; //if (by>ay) y=1, else -1
+				ierror -= 2 * (bx-ax);
+			}
+		}
+	} 
+
+}	
 
 public struct Pixel
 {
@@ -110,11 +142,42 @@ public struct Pixel
 	}
 }
 
-
 class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti po klasiu deklaracija.
 {
 	const string OutputFolder = "Images";
 	static void Main()
+	{
+		
+	}
+
+	static void Print (Image img)
+	{
+		for (int y = 0; y < img.height; y++)
+		{
+			Console.Write("\n");
+			for(int x = 0; x < img.width; x++)
+			{
+				//teko naudoti .Equals, nes == neveikia
+				if (img.GetPixel(x,y).Equals(new Pixel(0,0,0,255))) Console.Write("."); //juoda
+				else if(img.GetPixel(x,y).Equals(new Pixel(255,0,0,255))) Console.Write("R");
+				else if(img.GetPixel(x,y).Equals(new Pixel(0,255,0,255))) Console.Write("G");
+				else if(img.GetPixel(x,y).Equals(new Pixel(0,0,255,255))) Console.Write("B");
+				else if(img.GetPixel(x,y).Equals(new Pixel(255,255,255,255))) Console.Write("W");
+				else Console.Write("#"); //bet kokia kita spalva
+			}
+		}
+		Console.Write("\n");
+	}
+
+	static void PagrindiniaiEksperimentai()
+	{
+		//eksperimentas 8
+		//tikslas - palyginti liniju brezimo algoritmus (DrawLine ir DrawLineBresenham)
+		//tikrinami rodikliai: liniju testinumas, algoritmo veikimo laikas.
+		
+	}
+
+	static void PamirstiEksperimentai()
 	{
 		Console.WriteLine("Experiments 1-4 starting...");
 		//eksperimentas 1 - pabandyti pagrindines funkcijas
@@ -194,27 +257,12 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		img1.DrawLine(testx0,testy0,testx0,testy1,new Pixel(255,0,0,255));
 		Print(img1);
 		SaveImageAsPPM(img1, "6_eksperimentas");
-	}
 
-	static void Print (Image img)
-	{
-		for (int y = 0; y < img.height; y++)
-		{
-			Console.Write("\n");
-			for(int x = 0; x < img.width; x++)
-			{
-				//teko naudoti .Equals, nes == neveikia
-				if (img.GetPixel(x,y).Equals(new Pixel(0,0,0,255))) Console.Write("."); //juoda
-				else if(img.GetPixel(x,y).Equals(new Pixel(255,0,0,255))) Console.Write("R");
-				else if(img.GetPixel(x,y).Equals(new Pixel(0,255,0,255))) Console.Write("G");
-				else if(img.GetPixel(x,y).Equals(new Pixel(0,0,255,255))) Console.Write("B");
-				else if(img.GetPixel(x,y).Equals(new Pixel(255,255,255,255))) Console.Write("W");
-				else Console.Write("#"); //bet kokia kita spalva
-			}
-		}
-		Console.Write("\n");
+		
+		//eksperimentas 7 - apskritimo nubrėžimas
+		//tikslas - turint centro tašką ir spindulį, nubrėžti apskritimą naudojant DrawLine metodą.
+		img1.Clear();
 	}
-
 	static void SaveImageAsPPM(Image img, string fileName)
 	{
 		//ppm formatas:
