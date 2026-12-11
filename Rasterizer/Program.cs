@@ -157,6 +157,54 @@ public class Image
 		DrawLineBresenham(x2,y2,x3,y3,color);
 		DrawLineBresenham(x3,y3,x1,y1,color);
 	}
+
+	public void FillTriangle(int x1, int y1, int x2, int y2, int x3, int y3, Pixel color)
+	{
+		// no area: all three points are on one line, so there is nothing to fill
+		if (Edge(x1, y1, x2, y2, x3, y3) == 0)
+		{
+			return;
+		}
+	
+		// 1. bounding box: the smallest rectangle around the triangle
+		int minX = Math.Min(x1, Math.Min(x2, x3));
+		int maxX = Math.Max(x1, Math.Max(x2, x3));
+		int minY = Math.Min(y1, Math.Min(y2, y3));
+		int maxY = Math.Max(y1, Math.Max(y2, y3));
+	
+		// 2. cut off the parts outside the image
+		minX = Math.Max(minX, 0);
+		maxX = Math.Min(maxX, width - 1);
+		minY = Math.Max(minY, 0);
+		maxY = Math.Min(maxY, height - 1);
+	
+		// 3. check every pixel in the box
+		for (int y = minY; y <= maxY; y++)
+		{
+			for (int x = minX; x <= maxX; x++)
+			{
+				int e1 = Edge(x1, y1, x2, y2, x, y);
+				int e2 = Edge(x2, y2, x3, y3, x, y);
+				int e3 = Edge(x3, y3, x1, y1, x, y);
+	
+				// 4. inside = on the same side of all three edges (0 = exactly on an edge)
+				bool allPositive = e1 >= 0 && e2 >= 0 && e3 >= 0;
+				bool allNegative = e1 <= 0 && e2 <= 0 && e3 <= 0;
+	
+				// 5. draw
+				if (allPositive || allNegative)
+				{
+					ekranas[y * width + x] = color;
+				}
+			}
+		}
+	}
+	
+	// which side of the line A->B point P is on: positive = one side, negative = the other, 0 = on the line
+	private static int Edge(int ax, int ay, int bx, int by, int px, int py)
+	{
+		return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+	}
 }	
 
 public struct Pixel
@@ -343,7 +391,7 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		return different;
 	}
 
-	//eksperimentas 9 - trikampių kontūrai
+	//eksperimentas 9 - užpildyti trikampiai
 	//9.1-9.4 - nuotraukos, kurias tikriname akimis; 9.5 - maži atvejai, kuriuos tikriname pagal tikslius pikselius
 	static void TrikampiuEksperimentai()
 	{
@@ -355,39 +403,39 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 
 		//9.1 - vienas trikampis centre
 		img.Clear();
-		img.DrawTriangle(128, 40, 50, 200, 206, 200, red);
+		img.FillTriangle(128, 40, 50, 200, 206, 200, red);
 		SaveImageAsPPM(img, "9_1_centras");
 
 		//9.2 - trikampiai, liečiantys visus keturis kraštus
 		img.Clear();
-		img.DrawTriangle(128, 0, 98, 50, 158, 50, red);         //viršus
-		img.DrawTriangle(255, 128, 205, 98, 205, 158, green);   //dešinė
-		img.DrawTriangle(128, 255, 98, 205, 158, 205, blue);    //apačia
-		img.DrawTriangle(0, 128, 50, 98, 50, 158, white);       //kairė
+		img.FillTriangle(128, 0, 98, 50, 158, 50, red);         //viršus
+		img.FillTriangle(255, 128, 205, 98, 205, 158, green);   //dešinė
+		img.FillTriangle(128, 255, 98, 205, 158, 205, blue);    //apačia
+		img.FillTriangle(0, 128, 50, 98, 50, 158, white);       //kairė
 		SaveImageAsPPM(img, "9_2_krastai");
 
 		//9.3 - persidengiantys skirtingų spalvų trikampiai (vėliau nupieštas turi būti viršuje)
 		img.Clear();
-		img.DrawTriangle(100, 30, 30, 170, 170, 170, red);
-		img.DrawTriangle(150, 60, 80, 200, 220, 200, green);
-		img.DrawTriangle(60, 90, 230, 110, 120, 240, blue);
+		img.FillTriangle(100, 30, 30, 170, 170, 170, red);
+		img.FillTriangle(150, 60, 80, 200, 220, 200, green);
+		img.FillTriangle(60, 90, 230, 110, 120, 240, blue);
 		SaveImageAsPPM(img, "9_3_persidengiantys");
 
 		//9.4 - labai skirtingų formų trikampiai
 		img.Clear();
-		img.DrawTriangle(20, 20, 24, 230, 28, 20, red);         //siauras
-		img.DrawTriangle(50, 230, 245, 225, 245, 235, green);   //platus
-		img.DrawTriangle(128, 128, 130, 128, 128, 130, white);  //labai mažas
-		img.DrawTriangle(128, -60, -100, 300, 356, 300, blue);  //didesnis už nuotrauką, matosi tik dalis kraštinių
+		img.FillTriangle(128, -60, -100, 300, 356, 300, blue);  //didesnis už nuotrauką, piešiamas pirmas, kad neuždengtų kitų
+		img.FillTriangle(20, 20, 24, 230, 28, 20, red);         //siauras
+		img.FillTriangle(50, 230, 245, 225, 245, 235, green);   //platus
+		img.FillTriangle(128, 128, 130, 128, 128, 130, white);  //labai mažas
 		SaveImageAsPPM(img, "9_4_formos");
 
 		//9.5 - maži atvejai 10x10 nuotraukoje
-		TestTriangle("9.5a horizontal, vertical and diagonal side", 1, 1, 1, 8, 8, 8);
-		TestTriangle("9.5b one-pixel triangle (must be 1 pixel)", 5, 5, 5, 5, 5, 5);
-		TestTriangle("9.5c zero area, all points on one line", 1, 1, 4, 4, 8, 8);
+		TestTriangle("9.5a horizontal, vertical and diagonal side (must be 36 pixels)", 1, 1, 1, 8, 8, 8);
+		TestTriangle("9.5b single point, no area (must be 0 pixels)", 5, 5, 5, 5, 5, 5);
+		TestTriangle("9.5c all points on one line, no area (must be 0 pixels)", 1, 1, 4, 4, 8, 8);
 		TestTriangle("9.5d partly outside the image", 5, 2, 14, 5, 5, 8);
 		TestTriangle("9.5e completely outside (must be 0 pixels)", 20, 20, 30, 20, 20, 30);
-		TestTriangle("9.5f larger than the image (outline must be 0 pixels)", -20, -20, 40, -20, -20, 40);
+		TestTriangle("9.5f larger than the image (must be 100 pixels)", -20, -20, 40, -20, -20, 40);
 		TestTriangle("9.5g touching each image edge", 0, 0, 9, 4, 3, 9);
 	}
 
@@ -402,8 +450,8 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		normal.Clear();
 		reversed.Clear();
 
-		normal.DrawTriangle(x1, y1, x2, y2, x3, y3, red);
-		reversed.DrawTriangle(x3, y3, x2, y2, x1, y1, red); //ta pati figūra, viršūnės atvirkštine tvarka
+		normal.FillTriangle(x1, y1, x2, y2, x3, y3, red);
+		reversed.FillTriangle(x3, y3, x2, y2, x1, y1, red); //ta pati figūra, viršūnės atvirkštine tvarka
 
 		Console.Write("\nExperiment " + name);
 		Print(normal);
