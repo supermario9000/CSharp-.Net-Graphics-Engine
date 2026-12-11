@@ -57,6 +57,36 @@ public class Image
 		Clear(new Pixel(0,0,0,255)); // negalima įrašyti į pagrindinę funkciją, nes yra žodelis "new", kuris yra ne konstanta.
 	}
 
+	//surašo nuotrauką ppm formatu. Rašo į bet kokį TextWriter (failą arba tekstą atmintyje), todėl testams nereikia kurti failų
+	public void WritePpm(TextWriter writer)
+	{
+		//ppm formatas:
+		//P3 (arba P6) - headeris, kuris nustato, kokiu formatu rašomi duomenys (ascii/binary)
+		//x y - nuotraukos dimensijos (width height)
+		//255 - maksimalus spalvos intensyvumas
+		//x0y0  x1y0  ...  xny0 - pikseliu spalvu matrica / ekranas
+		//x0y1  x1y1  ...  xny1 - du tarpai tarp pikselių.
+		//....  ....  ...  ....
+		//x0yn  x1yn  ...  xnyn
+		
+		//Tačiau ppm nepalaiko rgb(A) alpha skaičiaus, todėl jis čia nenaudojamas.
+
+		writer.WriteLine("P3");
+		writer.WriteLine(width + " " + height);
+		writer.WriteLine("255");
+
+		//surašome pačią pikselių matricą
+		for(int y = 0; y < height; y++)
+		{
+			for(int x = 0; x < width; x++)
+			{
+				Pixel p = GetPixel(x,y);
+				writer.Write(p.R + " " + p.G + " " + p.B + "  "); // gale du tarpai, taip atskiriami pikseliai ppm faile
+			}
+			writer.WriteLine();
+		}
+	}
+
 	//Žemiau pateikiami metodai skirti figūroms braižyti:
 	public void DrawLine(int x0, int y0, int x1, int y1, Pixel color) // Bresenhamo 2-3.5 x greitesnis algoritmas, o skirtumas tik 1%, todel sitas nenaudojamas
 	{
@@ -200,6 +230,51 @@ public class Image
 		}
 	}
 	
+	//trikampis su skirtinga spalva kiekvienoje viršūnėje; viduje spalvos tolygiai susilieja
+	public void FillTriangle(int x1, int y1, int x2, int y2, int x3, int y3, Pixel c1, Pixel c2, Pixel c3)
+	{
+		int area = Edge(x1, y1, x2, y2, x3, y3); //dvigubas trikampio plotas (su ženklu)
+		if (area == 0)
+		{
+			return;
+		}
+
+		int minX = Math.Max(Math.Min(x1, Math.Min(x2, x3)), 0);
+		int maxX = Math.Min(Math.Max(x1, Math.Max(x2, x3)), width - 1);
+		int minY = Math.Max(Math.Min(y1, Math.Min(y2, y3)), 0);
+		int maxY = Math.Min(Math.Max(y1, Math.Max(y2, y3)), height - 1);
+
+		for (int y = minY; y <= maxY; y++)
+		{
+			for (int x = minX; x <= maxX; x++)
+			{
+				//baricentrinės koordinatės: kiek pikseliui įtakos turi kiekviena viršūnė. Kartu sudaro 1.
+				//svoris skaičiuojamas pagal kraštinę, esančią PRIEŠAIS viršūnę
+				double w1 = (double)Edge(x2, y2, x3, y3, x, y) / area;
+				double w2 = (double)Edge(x3, y3, x1, y1, x, y) / area;
+				double w3 = (double)Edge(x1, y1, x2, y2, x, y) / area;
+
+				//dalinant iš area ženklai susiprastina, todėl viduje svoriai visada >= 0, nesvarbu, kokia viršūnių tvarka
+				if (w1 >= 0 && w2 >= 0 && w3 >= 0)
+				{
+					byte r = Blend(w1, w2, w3, c1.R, c2.R, c3.R);
+					byte g = Blend(w1, w2, w3, c1.G, c2.G, c3.G);
+					byte b = Blend(w1, w2, w3, c1.B, c2.B, c3.B);
+					byte a = Blend(w1, w2, w3, c1.A, c2.A, c3.A);
+					ekranas[y * width + x] = new Pixel(r, g, b, a);
+				}
+			}
+		}
+	}
+
+	//sumaišo vieną spalvos kanalą. Skaičiuojama su double, į byte verčiama tik pabaigoje:
+	//suapvalinama iki artimiausio sveikojo skaičiaus ir apribojama iki 0-255
+	private static byte Blend(double w1, double w2, double w3, byte v1, byte v2, byte v3)
+	{
+		double value = Math.Round(w1 * v1 + w2 * v2 + w3 * v3);
+		return (byte)Math.Clamp(value, 0, 255);
+	}
+
 	// which side of the line A->B point P is on: positive = one side, negative = the other, 0 = on the line
 	private static int Edge(int ax, int ay, int bx, int by, int px, int py)
 	{
@@ -294,6 +369,7 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 	static void Main()
 	{
 		TrikampiuEksperimentai();
+		SpalvuEksperimentai();
 		PagrindiniaiEksperimentai();
 		RenderObjFile("C:/Users/Marijus/Downloads/diablo3_pose.obj");
 	}
@@ -519,6 +595,75 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		Console.WriteLine($"\nExperiment {name}: both (W) {both}, only fill (R) {onlyFill}, only outline (B) {onlyOutline}");
 	}
 
+	//eksperimentas 10 - spalvų interpoliacija trikampyje
+	static void SpalvuEksperimentai()
+	{
+		Pixel black = new Pixel(0, 0, 0, 255);
+		Pixel white = new Pixel(255, 255, 255, 255);
+		Pixel red = new Pixel(255, 0, 0, 255);
+		Pixel green = new Pixel(0, 255, 0, 255);
+		Pixel blue = new Pixel(0, 0, 255, 255);
+
+		//10.1 - raudona, žalia ir mėlyna viršūnės
+		Console.WriteLine("\nExperiment 10.1: red, green and blue corners");
+		Image img = new Image(256, 256);
+		img.Clear();
+		img.FillTriangle(128, 28, 28, 208, 228, 208, red, green, blue);
+		SaveImageAsPPM(img, "10_1_spalvos");
+		CheckPixel("corner 1", img, 128, 28, red);
+		CheckPixel("corner 2", img, 28, 208, green);
+		CheckPixel("corner 3", img, 228, 208, blue);
+		CheckPixel("center", img, 128, 148, new Pixel(85, 85, 85, 255)); //po trečdalį kiekvienos spalvos: 255 / 3 = 85
+		CheckPixel("outside", img, 10, 10, black);
+
+		//10.2 - jei svorių suma visada 1, trys baltos viršūnės turi duoti visiškai baltą trikampį
+		Image solid = new Image(256, 256);
+		Image blended = new Image(256, 256);
+		solid.Clear();
+		blended.Clear();
+		solid.FillTriangle(13, 7, 240, 95, 71, 233, white);
+		blended.FillTriangle(13, 7, 240, 95, 71, 233, white, white, white);
+		Console.WriteLine($"Experiment 10.2: weights add up to 1, different pixels: {CountDifferentPixels(solid, blended)} (must be 0)");
+
+		//10.3 - viršūnės (kartu su jų spalvomis) atvirkštine tvarka
+		Image normal = new Image(256, 256);
+		Image reversed = new Image(256, 256);
+		normal.Clear();
+		reversed.Clear();
+		Pixel cA = new Pixel(250, 120, 30, 255);
+		Pixel cB = new Pixel(20, 200, 90, 255);
+		Pixel cC = new Pixel(70, 10, 240, 255);
+		normal.FillTriangle(13, 7, 240, 95, 71, 233, cA, cB, cC);
+		reversed.FillTriangle(71, 233, 240, 95, 13, 7, cC, cB, cA);
+		Console.WriteLine($"Experiment 10.3: reversed corners, different pixels: {CountDifferentPixels(normal, reversed)} (must be 0)");
+
+		//10.4 - labai mažas trikampis: 3 pikseliai, kiekvienas yra viršūnė
+		Console.WriteLine("Experiment 10.4: tiny triangle");
+		Image tiny = new Image(10, 10);
+		tiny.Clear();
+		tiny.FillTriangle(4, 4, 5, 4, 4, 5, red, green, blue);
+		CheckPixel("corner 1", tiny, 4, 4, red);
+		CheckPixel("corner 2", tiny, 5, 4, green);
+		CheckPixel("corner 3", tiny, 4, 5, blue);
+		CheckPixel("outside", tiny, 5, 5, black);
+	}
+
+	//patikrina, ar pikselio spalva tokia, kokios tikimės
+	static void CheckPixel(string name, Image img, int x, int y, Pixel expected)
+	{
+		Pixel p = img.GetPixel(x, y);
+		string result;
+		if (p.Equals(expected))
+		{
+			result = "OK";
+		}
+		else
+		{
+			result = $"WRONG, expected ({expected.R}, {expected.G}, {expected.B})";
+		}
+		Console.WriteLine($"  {name} ({x}, {y}): ({p.R}, {p.G}, {p.B}) {result}");
+	}
+
 	static void PamirstiEksperimentai()
 	{
 		Console.WriteLine("Experiments 1-4 starting...");
@@ -607,35 +752,12 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 	}
 	static void SaveImageAsPPM(Image img, string fileName)
 	{
-		//ppm formatas:
-		//P3 (arba P6) - headeris, kuris nustato, kokiu formatu rašomi duomenys (ascii/binary)
-		//x y - nuotraukos dimensijos (width height)
-		//255 - maksimalus spalvos intensyvumas
-		//x0y0  x1y0  ...  xny0 - pikseliu spalvu matrica / ekranas
-		//x0y1  x1y1  ...  xny1 - du tarpai tarp pikselių.
-		//....  ....  ...  ....
-		//x0yn  x1yn  ...  xnyn
-		
-		//Tačiau ppm nepalaiko rgb(A) alpha skaičiaus, todėl jis čia nenaudojamas.
 		string path = Path.Combine(OutputFolder, fileName + ".ppm");
 		try
 		{
 			Directory.CreateDirectory(OutputFolder); //metodas automatiškai patikrina, ar egzistuoja aplankas, praleidžia jei taip.
 			using StreamWriter writer = new StreamWriter(path);
-			writer.WriteLine("P3");
-			writer.WriteLine(img.width + " " + img.height);
-			writer.WriteLine("255");
-
-			//surašome pačią pikselių matricą
-			for(int y = 0; y < img.height; y++)
-			{
-				for(int x = 0; x < img.width; x++)
-				{
-					Pixel p = img.GetPixel(x,y);
-					writer.Write(p.R + " " + p.G + " " + p.B + "  "); // gale du tarpai, taip atskiriami pikseliai ppm faile
-				}
-				writer.WriteLine();
-			}
+			img.WritePpm(writer);
 		}
 		catch(IOException e)
 		{
