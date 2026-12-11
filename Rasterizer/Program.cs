@@ -1,6 +1,9 @@
 ﻿using System;
 using System.Diagnostics;
+using System.Numerics;
+using System.Reflection.Metadata;
 using System.Threading;
+using System.Globalization;
 //struct/class darau public dėl paprastumo dirbti
 //visi jų kintamieji nustatyti public, nes kitaip jie būtų default - private
 public class Image
@@ -55,7 +58,7 @@ public class Image
 	}
 
 	//Žemiau pateikiami metodai skirti figūroms braižyti:
-	public void DrawLine(int x0, int y0, int x1, int y1, Pixel color, int thickness = 1) // thickness - kokio storumo linija. Pvz. 2 px ar 1 px. Dar nepadaryta, bet numatyta
+	public void DrawLine(int x0, int y0, int x1, int y1, Pixel color) // Bresenhamo 2-3.5 x greitesnis algoritmas, o skirtumas tik 1%, todel sitas nenaudojamas
 	{
 		//algoritmo idėja: 
 		//1. pagal pitagorą apsiskaičiuojame, kokio ilgio turi gautis tiesė (vektorius)
@@ -148,6 +151,12 @@ public class Image
 		}
 	} 
 
+	public void DrawTriangle(int x1, int y1, int x2, int y2, int x3, int y3, Pixel color)
+	{
+		DrawLineBresenham(x1,y1,x2,y2,color);
+		DrawLineBresenham(x2,y2,x3,y3,color);
+		DrawLineBresenham(x3,y3,x1,y1,color);
+	}
 }	
 
 public struct Pixel
@@ -172,12 +181,73 @@ public struct Pixel
 	}
 }
 
+public class Model
+{
+	private List<Vector3> verts = new List<Vector3>(); // array of vertices
+	private List<int> facetVrt = new List<int>();      // per-triangle index in the above array
+
+	public Model(string filename)
+	{
+		foreach (string line in File.ReadLines(filename))
+		{
+			string[] parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries); // split on any whitespace
+			if (parts.Length == 0)
+			{
+				continue; // empty line
+			}
+
+			if (parts[0] == "v") // vertex: v x y z
+			{
+				float x = float.Parse(parts[1], CultureInfo.InvariantCulture);
+				float y = float.Parse(parts[2], CultureInfo.InvariantCulture);
+				float z = float.Parse(parts[3], CultureInfo.InvariantCulture);
+				verts.Add(new Vector3(x, y, z));
+			}
+			else if (parts[0] == "f") // triangle: f 1/2/3 4/5/6 7/8/9
+			{
+				if (parts.Length != 4)
+				{
+					throw new InvalidDataException("Only triangles are supported: " + line);
+				}
+
+				for (int i = 1; i <= 3; i++)
+				{
+					int index = int.Parse(parts[i].Split('/')[0]); // the number before the first /
+					facetVrt.Add(index - 1);                       // .obj counts from 1, C# from 0
+				}
+			}
+		}
+	}
+
+	public int NVerts() // number of vertices
+	{
+		return verts.Count;
+	}
+
+	public int NFaces() // number of triangles
+	{
+		return facetVrt.Count / 3;
+	}
+
+	public Vector3 Vert(int i) // 0 <= i < NVerts()
+	{
+		return verts[i];
+	}
+
+	public Vector3 Vert(int iface, int nthvert) // 0 <= iface < NFaces(), 0 <= nthvert < 3
+	{
+		return verts[facetVrt[iface * 3 + nthvert]];
+	}
+}
+
 class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti po klasiu deklaracija.
 {
 	const string OutputFolder = "Images";
 	static void Main()
 	{
+		TrikampiuEksperimentai();
 		PagrindiniaiEksperimentai();
+		RenderObjFile("C:/Users/Marijus/Downloads/diablo3_pose.obj");
 	}
 
 	static void Print (Image img)
@@ -271,6 +341,73 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 			}
 		}
 		return different;
+	}
+
+	//eksperimentas 9 - trikampių kontūrai
+	//9.1-9.4 - nuotraukos, kurias tikriname akimis; 9.5 - maži atvejai, kuriuos tikriname pagal tikslius pikselius
+	static void TrikampiuEksperimentai()
+	{
+		Pixel red = new Pixel(255, 0, 0, 255);
+		Pixel green = new Pixel(0, 255, 0, 255);
+		Pixel blue = new Pixel(0, 0, 255, 255);
+		Pixel white = new Pixel(255, 255, 255, 255);
+		Image img = new Image(256, 256);
+
+		//9.1 - vienas trikampis centre
+		img.Clear();
+		img.DrawTriangle(128, 40, 50, 200, 206, 200, red);
+		SaveImageAsPPM(img, "9_1_centras");
+
+		//9.2 - trikampiai, liečiantys visus keturis kraštus
+		img.Clear();
+		img.DrawTriangle(128, 0, 98, 50, 158, 50, red);         //viršus
+		img.DrawTriangle(255, 128, 205, 98, 205, 158, green);   //dešinė
+		img.DrawTriangle(128, 255, 98, 205, 158, 205, blue);    //apačia
+		img.DrawTriangle(0, 128, 50, 98, 50, 158, white);       //kairė
+		SaveImageAsPPM(img, "9_2_krastai");
+
+		//9.3 - persidengiantys skirtingų spalvų trikampiai (vėliau nupieštas turi būti viršuje)
+		img.Clear();
+		img.DrawTriangle(100, 30, 30, 170, 170, 170, red);
+		img.DrawTriangle(150, 60, 80, 200, 220, 200, green);
+		img.DrawTriangle(60, 90, 230, 110, 120, 240, blue);
+		SaveImageAsPPM(img, "9_3_persidengiantys");
+
+		//9.4 - labai skirtingų formų trikampiai
+		img.Clear();
+		img.DrawTriangle(20, 20, 24, 230, 28, 20, red);         //siauras
+		img.DrawTriangle(50, 230, 245, 225, 245, 235, green);   //platus
+		img.DrawTriangle(128, 128, 130, 128, 128, 130, white);  //labai mažas
+		img.DrawTriangle(128, -60, -100, 300, 356, 300, blue);  //didesnis už nuotrauką, matosi tik dalis kraštinių
+		SaveImageAsPPM(img, "9_4_formos");
+
+		//9.5 - maži atvejai 10x10 nuotraukoje
+		TestTriangle("9.5a horizontal, vertical and diagonal side", 1, 1, 1, 8, 8, 8);
+		TestTriangle("9.5b one-pixel triangle (must be 1 pixel)", 5, 5, 5, 5, 5, 5);
+		TestTriangle("9.5c zero area, all points on one line", 1, 1, 4, 4, 8, 8);
+		TestTriangle("9.5d partly outside the image", 5, 2, 14, 5, 5, 8);
+		TestTriangle("9.5e completely outside (must be 0 pixels)", 20, 20, 30, 20, 20, 30);
+		TestTriangle("9.5f larger than the image (outline must be 0 pixels)", -20, -20, 40, -20, -20, 40);
+		TestTriangle("9.5g touching each image edge", 0, 0, 9, 4, 3, 9);
+	}
+
+	//nupiešia trikampį 10x10 nuotraukoje, suskaičiuoja jo pikselius ir patikrina, ar viršūnių tvarka nekeičia rezultato
+	static void TestTriangle(string name, int x1, int y1, int x2, int y2, int x3, int y3)
+	{
+		Pixel red = new Pixel(255, 0, 0, 255);
+		Image empty = new Image(10, 10);
+		Image normal = new Image(10, 10);
+		Image reversed = new Image(10, 10);
+		empty.Clear();
+		normal.Clear();
+		reversed.Clear();
+
+		normal.DrawTriangle(x1, y1, x2, y2, x3, y3, red);
+		reversed.DrawTriangle(x3, y3, x2, y2, x1, y1, red); //ta pati figūra, viršūnės atvirkštine tvarka
+
+		Console.Write("\nExperiment " + name);
+		Print(normal);
+		Console.WriteLine($"Pixels drawn: {CountDifferentPixels(empty, normal)}, different when reversed: {CountDifferentPixels(normal, reversed)} (must be 0)");
 	}
 
 	static void PamirstiEksperimentai()
@@ -400,4 +537,10 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 			Console.WriteLine($"No permission to write `{path}`: {e.Message}");
 		}
 	}
+
+	static void RenderObjFile(string filePath)
+	{
+		
+	}
+
 }
