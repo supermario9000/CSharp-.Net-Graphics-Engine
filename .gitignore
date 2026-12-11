@@ -4,6 +4,8 @@ obj/
 
 # generated images
 *.ppm
+# except the reference images used by tests
+!Rasterizer.Tests/References/*.ppm
 
 # editor folders
 .vs/
