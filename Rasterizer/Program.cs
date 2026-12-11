@@ -437,6 +437,20 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		TestTriangle("9.5e completely outside (must be 0 pixels)", 20, 20, 30, 20, 20, 30);
 		TestTriangle("9.5f larger than the image (must be 100 pixels)", -20, -20, 40, -20, -20, 40);
 		TestTriangle("9.5g touching each image edge", 0, 0, 9, 4, 3, 9);
+
+		//9.6 - kontūro ir užpildymo palyginimas
+		//taisyklė: kontūras apvalina iki artimiausio pikselio, o užpildymas ima tik pikselius, kurių centras yra trikampio viduje arba ant kraštinės.
+		//todėl kontūras gali išlįsti už užpildymo per dalį pikselio - tai ne klaida.
+		//W - piešia abu, R - tik užpildymas, B - tik kontūras
+		Image small = new Image(10, 10);
+		CompareOutlineAndFill("9.6a horizontal, vertical and diagonal side", small, 1, 1, 1, 8, 8, 8);
+		Print(small);
+		CompareOutlineAndFill("9.6b partly outside the image", small, 5, 2, 14, 5, 5, 8);
+		Print(small);
+		CompareOutlineAndFill("9.6c uneven sides", small, 0, 0, 9, 4, 3, 9);
+		Print(small);
+		CompareOutlineAndFill("9.6d large triangle (see the image)", img, 40, 30, 230, 90, 90, 220);
+		SaveImageAsPPM(img, "9_6_konturas_ir_uzpildymas");
 	}
 
 	//nupiešia trikampį 10x10 nuotraukoje, suskaičiuoja jo pikselius ir patikrina, ar viršūnių tvarka nekeičia rezultato
@@ -456,6 +470,53 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		Console.Write("\nExperiment " + name);
 		Print(normal);
 		Console.WriteLine($"Pixels drawn: {CountDifferentPixels(empty, normal)}, different when reversed: {CountDifferentPixels(normal, reversed)} (must be 0)");
+	}
+
+	//nupiešia į img trikampio kontūrą ir užpildymą skirtingomis spalvomis ir suskaičiuoja, kur jie sutampa
+	static void CompareOutlineAndFill(string name, Image img, int x1, int y1, int x2, int y2, int x3, int y3)
+	{
+		Pixel black = new Pixel(0, 0, 0, 255);
+		Pixel white = new Pixel(255, 255, 255, 255);
+		Pixel red = new Pixel(255, 0, 0, 255);
+		Pixel blue = new Pixel(0, 0, 255, 255);
+
+		Image outline = new Image(img.width, img.height);
+		Image fill = new Image(img.width, img.height);
+		outline.Clear();
+		fill.Clear();
+		outline.DrawTriangle(x1, y1, x2, y2, x3, y3, white);
+		fill.FillTriangle(x1, y1, x2, y2, x3, y3, white);
+
+		int both = 0;
+		int onlyFill = 0;
+		int onlyOutline = 0;
+		img.Clear();
+		for (int y = 0; y < img.height; y++)
+		{
+			for (int x = 0; x < img.width; x++)
+			{
+				bool inOutline = !outline.GetPixel(x, y).Equals(black);
+				bool inFill = !fill.GetPixel(x, y).Equals(black);
+
+				if (inOutline && inFill)
+				{
+					img.SetPixel(x, y, white);
+					both++;
+				}
+				else if (inFill)
+				{
+					img.SetPixel(x, y, red);
+					onlyFill++;
+				}
+				else if (inOutline)
+				{
+					img.SetPixel(x, y, blue);
+					onlyOutline++;
+				}
+			}
+		}
+
+		Console.WriteLine($"\nExperiment {name}: both (W) {both}, only fill (R) {onlyFill}, only outline (B) {onlyOutline}");
 	}
 
 	static void PamirstiEksperimentai()
