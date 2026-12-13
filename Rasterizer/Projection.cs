@@ -64,18 +64,19 @@ public static class Projection
 	}
 
 	//nukerpa daugiakampį (pradžioje - trikampį) po vieną ribą (Sutherland-Hodgman algoritmas).
-	//nukirpus trikampio kampą, lieka keturkampis, todėl rezultatas gali turėti 0 - 9 viršūnes
-	public static List<Vector4> ClipPolygon(List<Vector4> polygon)
+	//nukirpus trikampio kampą, lieka keturkampis, todėl rezultatas gali turėti 0 - 9 viršūnes.
+	//naujos viršūnės tekstūros koordinatės imamos iš tos pačios kraštinės vietos
+	public static List<ClipVertex> ClipPolygon(List<ClipVertex> polygon)
 	{
 		for (int plane = 0; plane < 6; plane++)
 		{
-			List<Vector4> result = new List<Vector4>();
+			List<ClipVertex> result = new List<ClipVertex>();
 			for (int i = 0; i < polygon.Count; i++)
 			{
-				Vector4 current = polygon[i];
-				Vector4 next = polygon[(i + 1) % polygon.Count]; //paskutinė kraštinė grįžta į pirmą viršūnę
-				float dc = DistanceInside(current, plane);
-				float dn = DistanceInside(next, plane);
+				ClipVertex current = polygon[i];
+				ClipVertex next = polygon[(i + 1) % polygon.Count]; //paskutinė kraštinė grįžta į pirmą viršūnę
+				float dc = DistanceInside(current.Position, plane);
+				float dn = DistanceInside(next.Position, plane);
 
 				if (dc >= 0)
 				{
@@ -83,7 +84,7 @@ public static class Projection
 				}
 				if ((dc >= 0) != (dn >= 0))
 				{
-					result.Add(Vector4.Lerp(current, next, dc / (dc - dn))); //kraštinė kerta ribą - ten nauja viršūnė
+					result.Add(ClipVertex.Lerp(current, next, dc / (dc - dn))); //kraštinė kerta ribą - ten nauja viršūnė
 				}
 			}
 
@@ -109,5 +110,40 @@ public static class Projection
 			case 4: return p.W + p.Y; //apačia
 			default: return p.W - p.Y; //viršus
 		}
+	}
+}
+
+//viršūnė po projekcijos, dar prieš dalybą iš w: vieta ir tekstūros koordinatės
+public struct ClipVertex
+{
+	public Vector4 Position;
+	public Vector2 Uv;
+
+	public ClipVertex(Vector4 position, Vector2 uv)
+	{
+		Position = position;
+		Uv = uv;
+	}
+
+	//taškas tarp a ir b: t = 0 - a, t = 1 - b
+	public static ClipVertex Lerp(ClipVertex a, ClipVertex b, float t)
+	{
+		return new ClipVertex(Vector4.Lerp(a.Position, b.Position, t), Vector2.Lerp(a.Uv, b.Uv, t));
+	}
+}
+
+//viršūnė ekrane: pikselio vieta (X, Y), gylis (Z), 1/w ir tekstūros koordinatės (U, V)
+public struct ScreenVertex
+{
+	public float X, Y, Z, InvW, U, V;
+
+	public ScreenVertex(float x, float y, float z, float invW, float u, float v)
+	{
+		X = x;
+		Y = y;
+		Z = z;
+		InvW = invW;
+		U = u;
+		V = v;
 	}
 }

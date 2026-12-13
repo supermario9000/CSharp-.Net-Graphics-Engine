@@ -7,13 +7,19 @@ public static class Solid
 	//light - jei null, spalvos piešiamos tokios, kokios yra.
 	//cullBackFaces - ar praleisti nuo kameros nusisukusius trikampius. Tinka tik uždariems objektams (kubas, modelis),
 	//nes nusisukusius trikampius visada uždengia priekiniai. Plokščiam lapui jį reikia išjungti, kitaip iš galo jis dingsta.
+	//texture - jei ne null, spalvos imamos iš jos, o colors nenaudojamos. Modelis turi turėti tekstūros koordinates.
+	//perspectiveCorrect - false tik palyginimui: tekstūra tada interpoliuojama tiesiog per ekraną ir iškreipiama
 	//grąžina, kiek trikampių buvo piešta (neatmesta)
 	public static int DrawModel(Image img, DepthBuffer depth, Model model, Matrix4x4 world, Camera camera, Pixel[] colors,
-		DirectionalLight? light = null, bool cullBackFaces = false)
+		DirectionalLight? light = null, bool cullBackFaces = false, Texture? texture = null, bool perspectiveCorrect = true)
 	{
 		if (colors.Length == 0)
 		{
 			throw new ArgumentException("At least one color is needed");
+		}
+		if (texture != null && !model.HasTextureCoordinates())
+		{
+			throw new ArgumentException("The model has no texture coordinates");
 		}
 
 		//modelis -> pasaulis daroma atskirai, nes normalės, šviesa ir kameros vieta yra pasaulio koordinatėse
@@ -31,21 +37,34 @@ public static class Solid
 				continue;
 			}
 
-			Pixel color = colors[i % colors.Length];
+			float brightness = 1;
 			if (light != null)
 			{
-				color = DirectionalLight.Shade(color, light.Brightness(normal));
+				brightness = light.Brightness(normal);
 			}
-			DrawTriangle(img, depth, a, b, c, viewAndProjection, color);
+
+			List<ClipVertex> triangle = new List<ClipVertex>();
+			for (int j = 0; j < 3; j++)
+			{
+				Vector3 corner = VectorMath.TransformPoint(model.Vert(i, j), world);
+				Vector2 uv = Vector2.Zero;
+				if (texture != null)
+				{
+					uv = model.Uv(i, j);
+				}
+				triangle.Add(new ClipVertex(VectorMath.Transform(new Vector4(corner, 1), viewAndProjection), uv));
+			}
+
+			DrawTriangle(img, depth, triangle, colors[i % colors.Length], texture, brightness, perspectiveCorrect);
 			drawn++;
 		}
 		return drawn;
 	}
 
 	public static int DrawModel(Image img, DepthBuffer depth, Model model, Matrix4x4 world, Camera camera, Pixel color,
-		DirectionalLight? light = null, bool cullBackFaces = false)
+		DirectionalLight? light = null, bool cullBackFaces = false, Texture? texture = null, bool perspectiveCorrect = true)
 	{
-		return DrawModel(img, depth, model, world, camera, new Pixel[] { color }, light, cullBackFaces);
+		return DrawModel(img, depth, model, world, camera, new Pixel[] { color }, light, cullBackFaces, texture, perspectiveCorrect);
 	}
 
 	//trikampis atsuktas į kamerą, jei normalė rodo į tą pačią pusę kaip kryptis iš trikampio į kamerą.
@@ -55,27 +74,23 @@ public static class Solid
 		return VectorMath.Dot(normal, cameraPosition - pointOnTriangle) > 0;
 	}
 
-	private static void DrawTriangle(Image img, DepthBuffer depth, Vector3 a, Vector3 b, Vector3 c, Matrix4x4 matrix, Pixel color)
+	private static void DrawTriangle(Image img, DepthBuffer depth, List<ClipVertex> triangle, Pixel color, Texture? texture, float brightness, bool perspectiveCorrect)
 	{
-		List<Vector4> triangle = new List<Vector4>();
-		triangle.Add(VectorMath.Transform(new Vector4(a, 1), matrix));
-		triangle.Add(VectorMath.Transform(new Vector4(b, 1), matrix));
-		triangle.Add(VectorMath.Transform(new Vector4(c, 1), matrix));
-
-		List<Vector4> polygon = Projection.ClipPolygon(triangle);
+		List<ClipVertex> polygon = Projection.ClipPolygon(triangle);
 
 		//nukirptas daugiakampis vėl suskaldomas į trikampius "vėduokle" iš pirmos viršūnės: (0,1,2), (0,2,3), ...
 		for (int i = 1; i + 1 < polygon.Count; i++)
 		{
-			FillProjected(img, depth, polygon[0], polygon[i], polygon[i + 1], color);
+			ScreenVertex a = ToScreen(polygon[0], img);
+			ScreenVertex b = ToScreen(polygon[i], img);
+			ScreenVertex c = ToScreen(polygon[i + 1], img);
+			img.FillTriangle(a, b, c, color, texture, brightness, perspectiveCorrect, depth);
 		}
 	}
 
-	private static void FillProjected(Image img, DepthBuffer depth, Vector4 a, Vector4 b, Vector4 c, Pixel color)
+	private static ScreenVertex ToScreen(ClipVertex v, Image img)
 	{
-		(float ax, float ay) = Projection.ToScreenExact(a, img.width, img.height);
-		(float bx, float by) = Projection.ToScreenExact(b, img.width, img.height);
-		(float cx, float cy) = Projection.ToScreenExact(c, img.width, img.height);
-		img.FillTriangle(ax, ay, Projection.Depth(a), bx, by, Projection.Depth(b), cx, cy, Projection.Depth(c), color, depth);
+		(float x, float y) = Projection.ToScreenExact(v.Position, img.width, img.height);
+		return new ScreenVertex(x, y, Projection.Depth(v.Position), 1 / v.Position.W, v.Uv.X, v.Uv.Y);
 	}
 }

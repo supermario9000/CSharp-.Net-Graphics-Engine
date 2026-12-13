@@ -23,7 +23,7 @@ public class ModelTests
 	[InlineData("f -3 -2 -1")] //neigiami skaičiuojami nuo galo
 	public void All_ways_to_write_a_face_work(string face)
 	{
-		Model model = Load("vn 0 0 1\nvt 0 0\n" + Corners + face);
+		Model model = Load("vn 0 0 1\nvt 0 0\nvt 1 0\nvt 0 1\n" + Corners + face);
 
 		Assert.Equal(new Vector3(0, 1, 0), model.Vert(0, 0));
 		Assert.Equal(new Vector3(1, -1, 0), model.Vert(0, 2));

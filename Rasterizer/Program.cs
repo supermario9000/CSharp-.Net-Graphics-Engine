@@ -268,48 +268,80 @@ public class Image
 	}
 
 	//trikampis su gyliu kiekvienoje viršūnėje (z1, z2, z3). Pikselis piešiamas tik jei jis arčiau už tai, kas jau nupiešta.
-	//gylis susilieja lygiai taip pat, kaip spalvos ankstesniame metode.
-	//koordinatės su trupmenomis: 3D taškai beveik niekada nepataiko tiksliai į pikselio centrą, o suapvalinus
-	//daug pikselių centrų atsidurtų tiksliai ant dviejų sienų bendros briaunos, kur abiejų gylis vienodas.
 	//vienodas gylis: pikselis NEperpiešiamas, todėl laimi pirmas nupieštas trikampis
 	public void FillTriangle(float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, Pixel color, DepthBuffer depth)
+	{
+		ScreenVertex a = new ScreenVertex(x1, y1, z1, 1, 0, 0);
+		ScreenVertex b = new ScreenVertex(x2, y2, z2, 1, 0, 0);
+		ScreenVertex c = new ScreenVertex(x3, y3, z3, 1, 0, 0);
+		FillTriangle(a, b, c, color, null, 1, true, depth);
+	}
+
+	//pilna versija: gylis, tekstūra ir šviesumas.
+	//gylis ir tekstūros koordinatės susilieja tais pačiais svoriais kaip spalvos ankstesniame metode.
+	//koordinatės su trupmenomis: 3D taškai beveik niekada nepataiko tiksliai į pikselio centrą, o suapvalinus
+	//daug pikselių centrų atsidurtų tiksliai ant dviejų sienų bendros briaunos, kur abiejų gylis vienodas.
+	//texture - jei null, piešiama spalva color. brightness - iš kiek padauginama spalva (šviesa)
+	public void FillTriangle(ScreenVertex a, ScreenVertex b, ScreenVertex c, Pixel color, Texture? texture, float brightness, bool perspectiveCorrect, DepthBuffer depth)
 	{
 		if (depth.width != width || depth.height != height)
 		{
 			throw new ArgumentException("The depth buffer must be the same size as the image");
 		}
 
-		float area = Edge(x1, y1, x2, y2, x3, y3);
+		float area = Edge(a.X, a.Y, b.X, b.Y, c.X, c.Y);
 		if (area == 0)
 		{
 			return;
 		}
 
 		//tik pikseliai, kurių centras gali būti trikampyje
-		int minX = Math.Max((int)MathF.Ceiling(MathF.Min(x1, MathF.Min(x2, x3))), 0);
-		int maxX = Math.Min((int)MathF.Floor(MathF.Max(x1, MathF.Max(x2, x3))), width - 1);
-		int minY = Math.Max((int)MathF.Ceiling(MathF.Min(y1, MathF.Min(y2, y3))), 0);
-		int maxY = Math.Min((int)MathF.Floor(MathF.Max(y1, MathF.Max(y2, y3))), height - 1);
+		int minX = Math.Max((int)MathF.Ceiling(MathF.Min(a.X, MathF.Min(b.X, c.X))), 0);
+		int maxX = Math.Min((int)MathF.Floor(MathF.Max(a.X, MathF.Max(b.X, c.X))), width - 1);
+		int minY = Math.Max((int)MathF.Ceiling(MathF.Min(a.Y, MathF.Min(b.Y, c.Y))), 0);
+		int maxY = Math.Min((int)MathF.Floor(MathF.Max(a.Y, MathF.Max(b.Y, c.Y))), height - 1);
 
 		for (int y = minY; y <= maxY; y++)
 		{
 			for (int x = minX; x <= maxX; x++)
 			{
-				float w1 = Edge(x2, y2, x3, y3, x, y) / area;
-				float w2 = Edge(x3, y3, x1, y1, x, y) / area;
-				float w3 = Edge(x1, y1, x2, y2, x, y) / area;
+				float w1 = Edge(b.X, b.Y, c.X, c.Y, x, y) / area;
+				float w2 = Edge(c.X, c.Y, a.X, a.Y, x, y) / area;
+				float w3 = Edge(a.X, a.Y, b.X, b.Y, x, y) / area;
 
 				if (w1 >= 0 && w2 >= 0 && w3 >= 0)
 				{
-					float z = w1 * z1 + w2 * z2 + w3 * z3;
+					float z = w1 * a.Z + w2 * b.Z + w3 * c.Z;
 					if (z < depth.Get(x, y)) //arčiau už viską, kas čia jau nupiešta
 					{
+						Pixel p = color;
+						if (texture != null)
+						{
+							(float u, float v) = TextureCoordinates(a, b, c, w1, w2, w3, perspectiveCorrect);
+							p = texture.Sample(u, v);
+						}
 						depth.Set(x, y, z);
-						ekranas[y * width + x] = color;
+						ekranas[y * width + x] = DirectionalLight.Shade(p, brightness);
 					}
 				}
 			}
 		}
+	}
+
+	//ekrane tolygiai maišyti galima tik tai, kas 3D erdvėje buvo padalinta iš w (atstumo).
+	//todėl maišome u/w, v/w ir 1/w, o tada padaliname: (u/w) / (1/w) = u.
+	//be to tolimoji trikampio pusė gautų per daug tekstūros, o artimoji - per mažai, ir tekstūra "lūžtų" per įstrižainę
+	private static (float u, float v) TextureCoordinates(ScreenVertex a, ScreenVertex b, ScreenVertex c, float w1, float w2, float w3, bool perspectiveCorrect)
+	{
+		if (!perspectiveCorrect)
+		{
+			return (w1 * a.U + w2 * b.U + w3 * c.U, w1 * a.V + w2 * b.V + w3 * c.V);
+		}
+
+		float invW = w1 * a.InvW + w2 * b.InvW + w3 * c.InvW;
+		float uOverW = w1 * a.U * a.InvW + w2 * b.U * b.InvW + w3 * c.U * c.InvW;
+		float vOverW = w1 * a.V * a.InvW + w2 * b.V * b.InvW + w3 * c.V * c.InvW;
+		return (uOverW / invW, vOverW / invW);
 	}
 
 	//sumaišo vieną spalvos kanalą. Skaičiuojama su double, į byte verčiama tik pabaigoje:
@@ -359,6 +391,8 @@ public class Model
 {
 	private List<Vector3> verts = new List<Vector3>(); // array of vertices
 	private List<int> facetVrt = new List<int>();      // per-triangle index in the above array
+	private List<Vector2> uvs = new List<Vector2>();   // texture coordinates (vt lines)
+	private List<int> facetTex = new List<int>();      // per-triangle index in uvs, -1 if the face has none
 
 	public Model(string filename)
 	{
@@ -389,7 +423,24 @@ public class Model
 				}
 				verts.Add(new Vector3(xyz[0], xyz[1], xyz[2]));
 			}
-			else if (parts[0] == "f") // triangle: f 1/2/3 4/5/6 7/8/9
+			else if (parts[0] == "vt") // texture coordinate: vt u v
+			{
+				if (parts.Length < 3)
+				{
+					throw Error("A texture coordinate needs 2 numbers", lineNumber, line);
+				}
+
+				float[] uv = new float[2];
+				for (int i = 0; i < 2; i++)
+				{
+					if (!float.TryParse(parts[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out uv[i]) || !float.IsFinite(uv[i]))
+					{
+						throw Error("Not a number: " + parts[i + 1], lineNumber, line);
+					}
+				}
+				uvs.Add(new Vector2(uv[0], uv[1]));
+			}
+			else if (parts[0] == "f") // triangle: f 1/2/3 4/5/6 7/8/9 (vertex/texture/normal)
 			{
 				if (parts.Length != 4)
 				{
@@ -398,26 +449,17 @@ public class Model
 
 				for (int i = 1; i <= 3; i++)
 				{
-					int index;
-					if (!int.TryParse(parts[i].Split('/')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out index)) // the number before the first /
-					{
-						throw Error("Not a vertex number: " + parts[i], lineNumber, line);
-					}
+					string[] numbers = parts[i].Split('/');
+					facetVrt.Add(ParseIndex(numbers[0], verts.Count, "vertex", lineNumber, line));
 
-					if (index < 0)
+					if (numbers.Length >= 2 && numbers[1] != "") // "1//3" - texture coordinate skipped
 					{
-						index = verts.Count + index; // negative counts from the end: -1 is the last vertex
+						facetTex.Add(ParseIndex(numbers[1], uvs.Count, "texture coordinate", lineNumber, line));
 					}
 					else
 					{
-						index = index - 1; // .obj counts from 1, C# from 0
+						facetTex.Add(-1);
 					}
-
-					if (index < 0 || index >= verts.Count)
-					{
-						throw Error("There is no vertex " + parts[i], lineNumber, line);
-					}
-					facetVrt.Add(index);
 				}
 			}
 		}
@@ -426,6 +468,31 @@ public class Model
 		{
 			throw new InvalidDataException("The file has no triangles: " + filename);
 		}
+	}
+
+	// "3" -> 2, "-1" -> the last one. Checks that it exists
+	private static int ParseIndex(string text, int count, string what, int lineNumber, string line)
+	{
+		int index;
+		if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out index))
+		{
+			throw Error("Not a " + what + " number: " + text, lineNumber, line);
+		}
+
+		if (index < 0)
+		{
+			index = count + index; // negative counts from the end: -1 is the last one
+		}
+		else
+		{
+			index = index - 1; // .obj counts from 1, C# from 0
+		}
+
+		if (index < 0 || index >= count)
+		{
+			throw Error("There is no " + what + " " + text, lineNumber, line);
+		}
+		return index;
 	}
 
 	//modelis iš jau turimų viršūnių. faces - po 3 viršūnių numerius (nuo 0) kiekvienam trikampiui
@@ -444,10 +511,33 @@ public class Model
 		}
 		this.verts = new List<Vector3>(verts);   //kopijos, kad vėliau pakeitus sąrašus, modelis nepasikeistų
 		this.facetVrt = new List<int>(faces);
+		foreach (int index in faces)
+		{
+			facetTex.Add(-1); //tekstūros koordinačių nėra
+		}
+	}
+
+	//tas pats su tekstūros koordinatėmis. uvFaces - kiekvienos trikampio viršūnės numeris uvs sąraše
+	public Model(List<Vector3> verts, List<int> faces, List<Vector2> uvs, List<int> uvFaces) : this(verts, faces)
+	{
+		if (uvFaces.Count != faces.Count)
+		{
+			throw new ArgumentException("Every triangle corner needs a texture coordinate");
+		}
+		foreach (int index in uvFaces)
+		{
+			if (index < 0 || index >= uvs.Count)
+			{
+				throw new ArgumentException("There is no texture coordinate " + index);
+			}
+		}
+		this.uvs = new List<Vector2>(uvs);
+		this.facetTex = new List<int>(uvFaces);
 	}
 
 	//kubas nuo -1 iki 1 iš 12 trikampių (po 2 kiekvienai sienai).
-	//žiūrint į sieną iš lauko, jos trikampių viršūnės eina prieš laikrodžio rodyklę - to prireiks 10 etape
+	//žiūrint į sieną iš lauko, jos trikampių viršūnės eina prieš laikrodžio rodyklę.
+	//kiekviena siena gauna visą tekstūrą: žiūrint iš lauko, apatinis kairys kampas (0,0), viršutinis dešinys (1,1)
 	public static Model Cube()
 	{
 		List<Vector3> corners = new List<Vector3>
@@ -470,7 +560,14 @@ public class Model
 			7, 6, 2,  7, 2, 3, //viršus (y = 1)
 			0, 1, 5,  0, 5, 4  //apačia (y = -1)
 		};
-		return new Model(corners, faces);
+		//kiekviena siena surašyta vienodai: apatinis kairys, apatinis dešinys, viršutinis dešinys, viršutinis kairys
+		List<Vector2> uvs = new List<Vector2> { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+		List<int> uvFaces = new List<int>();
+		for (int side = 0; side < 6; side++)
+		{
+			uvFaces.AddRange(new int[] { 0, 1, 2, 0, 2, 3 });
+		}
+		return new Model(corners, faces, uvs, uvFaces);
 	}
 
 	private static InvalidDataException Error(string problem, int lineNumber, string line)
@@ -497,6 +594,22 @@ public class Model
 	{
 		return verts[facetVrt[iface * 3 + nthvert]];
 	}
+
+	// true, if every triangle corner has a texture coordinate
+	public bool HasTextureCoordinates()
+	{
+		return facetTex.Count > 0 && !facetTex.Contains(-1);
+	}
+
+	public Vector2 Uv(int iface, int nthvert)
+	{
+		int index = facetTex[iface * 3 + nthvert];
+		if (index < 0)
+		{
+			throw new InvalidOperationException("This triangle has no texture coordinates");
+		}
+		return uvs[index];
+	}
 }
 
 class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti po klasiu deklaracija.
@@ -509,6 +622,7 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		KuboEksperimentai();
 		GylioEksperimentai();
 		SviesosEksperimentai();
+		TeksturuEksperimentai();
 		RenderObjFile("C:/Users/Marijus/Downloads/diablo3_pose.obj");
 		PagrindiniaiEksperimentai(); //paskutinis, nes trunka apie minutę
 	}
@@ -1000,6 +1114,27 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 			depth.Clear();
 			Solid.DrawModel(img, depth, model, world, new Camera(new Vector3(1.4f, 0.8f, 1.5f), Vector3.Zero), grey, light, cullBackFaces: true);
 			SaveImageAsPPM(img, "12_6_modelis_apsviestas_kampas");
+
+			//12.7 - modelis su tekstūra. Ieškoma failo šalia .obj: diablo3_pose.obj -> diablo3_pose_diffuse.tga
+			string texturePath = Path.Combine(Path.GetDirectoryName(filePath) ?? "", Path.GetFileNameWithoutExtension(filePath) + "_diffuse.tga");
+			if (File.Exists(texturePath))
+			{
+				Texture texture = Texture.Load(texturePath);
+				Pixel textureWhite = new Pixel(255, 255, 255, 255);
+				img.Clear();
+				depth.Clear();
+				Solid.DrawModel(img, depth, model, world, front, textureWhite, light, cullBackFaces: true, texture: texture);
+				SaveImageAsPPM(img, "12_7_modelis_su_tekstura");
+
+				img.Clear();
+				depth.Clear();
+				Solid.DrawModel(img, depth, model, world, new Camera(new Vector3(1.4f, 0.8f, 1.5f), Vector3.Zero), textureWhite, light, cullBackFaces: true, texture: texture);
+				SaveImageAsPPM(img, "12_8_modelis_su_tekstura_kampas");
+			}
+			else
+			{
+				Console.WriteLine($"Experiment 12.7 skipped: no texture `{texturePath}`");
+			}
 		}
 		catch (IOException e) //pvz. failo nėra
 		{
@@ -1133,6 +1268,68 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 			}
 		}
 		Console.WriteLine($"Experiment 14.4: 1000 frames, frames that change in reverse order: {framesWithDifferences} (must be 0)");
+	}
+
+	//eksperimentas 15 - tekstūros
+	static void TeksturuEksperimentai()
+	{
+		Pixel white = new Pixel(255, 255, 255, 255);
+		Pixel red = new Pixel(220, 40, 40, 255);
+		Texture board = Texture.Checkerboard(8, 16, white, red);
+		Image img = new Image(256, 256);
+		DepthBuffer depth = new DepthBuffer(256, 256);
+
+		//15.1 - kvadratas tiesiai prieš kamerą: lenta turi būti lygiai 8x8 tiesių langelių
+		img.Clear();
+		Solid.DrawModel(img, depth, Square(1, 0, 1), Matrix4x4.Identity, new Camera(new Vector3(0, 0, 3), Vector3.Zero), white, texture: board);
+		SaveImageAsPPM(img, "15_1_lenta");
+
+		//15.2-15.3 - grindys, nueinančios į tolį. Be perspektyvos pataisymo langeliai "lūžta" per kvadrato įstrižainę
+		Matrix4x4 floor = VectorMath.Multiply(VectorMath.Multiply(VectorMath.RotationX(-MathF.PI / 2), VectorMath.Scaling(3, 1, 6)), VectorMath.Translation(0, -1, -4));
+		Camera camera = new Camera(new Vector3(0, 0.5f, 3), new Vector3(0, -0.5f, -2));
+		img.Clear();
+		depth.Clear();
+		Solid.DrawModel(img, depth, Square(1, 0, 1), floor, camera, white, texture: board, perspectiveCorrect: true);
+		SaveImageAsPPM(img, "15_2_grindys");
+		img.Clear();
+		depth.Clear();
+		Solid.DrawModel(img, depth, Square(1, 0, 1), floor, camera, white, texture: board, perspectiveCorrect: false);
+		SaveImageAsPPM(img, "15_3_grindys_be_perspektyvos");
+
+		//15.4 - apšviestas kubas su lenta ant kiekvienos sienos
+		img.Clear();
+		depth.Clear();
+		Solid.DrawModel(img, depth, Model.Cube(), Matrix4x4.Identity, new Camera(new Vector3(4, 3, 5), Vector3.Zero), white,
+			new DirectionalLight(new Vector3(1, 2, 3)), cullBackFaces: true, texture: board);
+		SaveImageAsPPM(img, "15_4_kubas_su_tekstura");
+
+		//15.5-15.6 - koordinatės nuo -1 iki 2: Repeat kartoja lentą 3x3 kartus, Clamp ištempia kraštų pikselius
+		Texture small = Texture.Checkerboard(2, 8, white, red, WrapMode.Repeat);
+		img.Clear();
+		depth.Clear();
+		Solid.DrawModel(img, depth, Square(1, -1, 2), Matrix4x4.Identity, new Camera(new Vector3(0, 0, 3), Vector3.Zero), white, texture: small);
+		SaveImageAsPPM(img, "15_5_kartojimas");
+		small.Wrap = WrapMode.Clamp;
+		img.Clear();
+		depth.Clear();
+		Solid.DrawModel(img, depth, Square(1, -1, 2), Matrix4x4.Identity, new Camera(new Vector3(0, 0, 3), Vector3.Zero), white, texture: small);
+		SaveImageAsPPM(img, "15_6_prilipimas");
+	}
+
+	//kvadratas nuo -size iki size, plokštumoje z = 0, atsuktas į +z.
+	//tekstūros koordinatės nuo uvMin (apatinis kairys kampas) iki uvMax (viršutinis dešinys)
+	static Model Square(float size, float uvMin, float uvMax)
+	{
+		List<Vector3> corners = new List<Vector3>
+		{
+			new Vector3(-size, -size, 0), new Vector3(size, -size, 0), new Vector3(size, size, 0), new Vector3(-size, size, 0)
+		};
+		List<Vector2> uvs = new List<Vector2>
+		{
+			new Vector2(uvMin, uvMin), new Vector2(uvMax, uvMin), new Vector2(uvMax, uvMax), new Vector2(uvMin, uvMax)
+		};
+		List<int> faces = new List<int> { 0, 1, 2, 0, 2, 3 };
+		return new Model(corners, faces, uvs, faces);
 	}
 
 	//parodo pikselio šviesumą (0-255). Kubas baltas, todėl visi trys kanalai vienodi
