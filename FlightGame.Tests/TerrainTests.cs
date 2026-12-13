@@ -300,9 +300,9 @@ public class WorldTests
 		World world = new World(7);
 		Image img = new Image(64, 36);
 		DepthBuffer depth = new DepthBuffer(64, 36);
-		FlyCamera camera = new FlyCamera(new Vector3(0, 300, 0), 0, -FlyCamera.MaxPitch);
+		Camera camera = new Camera(new Vector3(0, 300, 0), new Vector3(0, 0, -30)); //beveik tiesiai žemyn
 		img.Clear(Game.Sky);
-		Assert.True(world.Draw(img, depth, camera.ToCamera()) > 0);
+		Assert.True(world.Draw(img, depth, camera) > 0);
 		Assert.NotEqual(Game.Sky, img.GetPixel(32, 18)); //tiesiai žemyn - sala
 	}
 }

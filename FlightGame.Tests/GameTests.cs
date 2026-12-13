@@ -3,109 +3,129 @@ using FlightGame;
 
 namespace FlightGame.Tests;
 
-public class FlyCameraTests
+public class FollowCameraTests
 {
-	private const float Tolerance = 1e-5f;
+	private static readonly Terrain terrain = new Terrain(7);
 
-	private static void AssertClose(Vector3 expected, Vector3 actual)
+	private static Plane HighPlane()
 	{
-		Assert.True(Vector3.Distance(expected, actual) < Tolerance, "Expected " + expected + ", got " + actual);
+		return new Plane(new Vector3(0, 300, 0), new Vector3(0, 0, -30), 0.5f);
+	}
+
+	private static void AssertClose(Vector3 expected, Vector3 actual, float tolerance = 1e-3f)
+	{
+		Assert.True(Vector3.Distance(expected, actual) < tolerance, "Expected " + expected + ", got " + actual);
 	}
 
 	[Fact]
-	public void StartsLookingAlongMinusZ()
+	public void ChaseCameraStartsBehindAndAbove()
 	{
-		FlyCamera camera = new FlyCamera(Vector3.Zero);
-		AssertClose(new Vector3(0, 0, -1), camera.Forward());
-		AssertClose(new Vector3(1, 0, 0), camera.Right());
+		Plane plane = HighPlane();
+		FollowCamera camera = new FollowCamera(plane);
+		AssertClose(new Vector3(0, 300 + FollowCamera.Height, FollowCamera.Distance), camera.Position);
 	}
 
 	[Fact]
-	public void PositiveYawTurnsRight()
+	public void ChaseCameraCatchesUpGradually()
 	{
-		FlyCamera camera = new FlyCamera(Vector3.Zero, MathF.PI / 2);
-		AssertClose(new Vector3(1, 0, 0), camera.Forward());
-		AssertClose(new Vector3(0, 0, 1), camera.Right());
-	}
+		Plane plane = HighPlane();
+		FollowCamera camera = new FollowCamera(plane);
+		plane.Position += new Vector3(0, 0, -100); //lėktuvas staiga nušoko
+		camera.Update(1f / 60, plane, terrain);
+		float left = Vector3.Distance(camera.Position, camera.DesiredPosition(plane));
+		Assert.True(left > 50 && left < 100, "After one step the camera should be only part of the way");
 
-	[Fact]
-	public void PositivePitchLooksUp()
-	{
-		FlyCamera camera = new FlyCamera(Vector3.Zero, 0, 0.5f);
-		Assert.True(camera.Forward().Y > 0);
-		Assert.Equal(1, camera.Forward().Length(), 5);
-	}
-
-	[Fact]
-	public void PitchIsLimited()
-	{
-		FlyCamera camera = new FlyCamera(Vector3.Zero, 0, 3);
-		Assert.Equal(FlyCamera.MaxPitch, camera.Pitch);
-
-		Input input = new Input();
-		input.Press(GameKey.LookDown);
-		for (int i = 0; i < 200; i++)
+		for (int i = 0; i < 300; i++)
 		{
-			camera.Update(0.05f, input);
+			camera.Update(1f / 60, plane, terrain);
 		}
-		Assert.Equal(-FlyCamera.MaxPitch, camera.Pitch);
+		AssertClose(camera.DesiredPosition(plane), camera.Position, 0.01f);
 	}
 
 	[Fact]
-	public void ForwardMovesBySpeedTimesTime()
+	public void FollowingDoesNotDependOnStepSize()
 	{
-		FlyCamera camera = new FlyCamera(Vector3.Zero);
-		Input input = new Input();
-		input.Press(GameKey.Forward);
-		camera.Update(0.5f, input);
-		AssertClose(new Vector3(0, 0, -camera.Speed * 0.5f), camera.Position);
+		//du žingsniai po dt/2 turi duoti tą patį, ką vienas žingsnis dt - todėl naudojama e^(-k*dt)
+		Plane plane = HighPlane();
+		FollowCamera a = new FollowCamera(plane);
+		FollowCamera b = new FollowCamera(plane);
+		plane.Position += new Vector3(30, 0, 0);
+		a.Update(0.1f, plane, terrain);
+		b.Update(0.05f, plane, terrain);
+		b.Update(0.05f, plane, terrain);
+		AssertClose(a.Position, b.Position);
 	}
 
 	[Fact]
-	public void DiagonalIsNotFaster()
+	public void CameraStaysAboveTheGround()
 	{
-		FlyCamera camera = new FlyCamera(Vector3.Zero);
-		Input input = new Input();
-		input.Press(GameKey.Forward);
-		input.Press(GameKey.Right);
-		camera.Update(1, input);
-		Assert.Equal(camera.Speed, camera.Position.Length(), 4);
+		//lėktuvas tik metras virš kalno, nosis stipriai aukštyn: vieta "už" lėktuvo - kalno viduje
+		Plane plane = new Plane(new Vector3(0, terrain.HeightAt(0, 0) + 1, 0), new Vector3(0, 0, -30), 0.5f);
+		plane.Orientation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 1.2f);
+		FollowCamera camera = new FollowCamera(plane);
+		for (int i = 0; i < 120; i++)
+		{
+			camera.Update(1f / 60, plane, terrain);
+			Assert.True(camera.Position.Y >= terrain.HeightAt(camera.Position.X, camera.Position.Z) + FollowCamera.GroundClearance - 1e-3f);
+		}
 	}
 
 	[Fact]
-	public void OppositeKeysCancelOut()
+	public void CockpitCameraLooksWhereTheNosePoints()
 	{
-		FlyCamera camera = new FlyCamera(new Vector3(1, 2, 3));
-		Input input = new Input();
-		input.Press(GameKey.Forward);
-		input.Press(GameKey.Back);
-		camera.Update(1, input);
-		AssertClose(new Vector3(1, 2, 3), camera.Position);
+		Plane plane = HighPlane();
+		plane.Orientation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -0.5f); //pasviręs į dešinę
+		FollowCamera camera = new FollowCamera(plane);
+		camera.SwitchMode();
+		camera.Update(1f / 60, plane, terrain);
+		Camera view = camera.ToCamera();
+
+		Assert.Equal(CameraMode.Cockpit, camera.Mode);
+		AssertClose(plane.Forward(), Vector3.Normalize(view.Target - view.Position));
+		AssertClose(plane.Up(), view.Up); //horizontas pasvyra kartu su lėktuvu
 	}
 
 	[Fact]
-	public void FasterMultipliesSpeed()
+	public void ChaseCameraKeepsTheHorizonLevel()
 	{
-		FlyCamera camera = new FlyCamera(Vector3.Zero);
-		Input input = new Input();
-		input.Press(GameKey.Up);
-		input.Press(GameKey.Faster);
-		camera.Update(1, input);
-		AssertClose(new Vector3(0, camera.Speed * camera.FastMultiplier, 0), camera.Position);
+		Plane plane = HighPlane();
+		plane.Orientation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -0.5f);
+		FollowCamera camera = new FollowCamera(plane);
+		Assert.Equal(Vector3.UnitY, camera.ToCamera().Up);
 	}
 
 	[Fact]
-	public void CameraLooksWhereTheFlyCameraLooks()
+	public void SwitchingTwiceReturnsToChase()
 	{
-		FlyCamera fly = new FlyCamera(new Vector3(5, 6, 7), 0.3f, -0.2f);
-		Camera camera = fly.ToCamera();
-		AssertClose(fly.Position, camera.Position);
-		AssertClose(fly.Forward(), Vector3.Normalize(camera.Target - camera.Position));
+		FollowCamera camera = new FollowCamera(HighPlane());
+		camera.SwitchMode();
+		camera.SwitchMode();
+		Assert.Equal(CameraMode.Chase, camera.Mode);
 	}
 }
 
 public class GameTests
 {
+	private const float Dt = 1f / 60;
+
+	private static void Tap(Game game, Input input, GameKey key)
+	{
+		input.Press(key);
+		game.Update(Dt, input);
+		input.EndStep();
+		input.Release(key);
+	}
+
+	private static void CrashIntoTheSea(Game game, Input input)
+	{
+		input.Press(GameKey.PitchDown);
+		for (int i = 0; i < 60 * 20 && game.State() == GameState.Flying; i++)
+		{
+			game.Update(Dt, input);
+		}
+		input.Release(GameKey.PitchDown);
+	}
+
 	[Fact]
 	public void FirstFrameShowsSkyAboveAndTheWorldBelow()
 	{
@@ -119,6 +139,32 @@ public class GameTests
 	}
 
 	[Fact]
+	public void PlaneStartsFlyingTowardsTheIsland()
+	{
+		Game game = new Game();
+		Plane plane = game.Aircraft();
+		Assert.Equal(GameState.Flying, game.State());
+		Assert.True(plane.Position.Z > game.World().Terrain.Size() / 2, "Start over the sea, south of the island");
+		Assert.True(plane.Velocity.Z < 0, "Fly north, towards the centre");
+		Assert.False(plane.HitsGround(game.World().Terrain));
+	}
+
+	[Fact]
+	public void KeysBecomeStickPositions()
+	{
+		Input input = new Input();
+		input.Press(GameKey.PitchUp);
+		input.Press(GameKey.RollLeft);
+		input.Press(GameKey.ThrottleUp);
+		input.Press(GameKey.ThrottleDown);
+		PlaneControls c = Game.ReadControls(input);
+		Assert.Equal(1, c.Pitch);
+		Assert.Equal(-1, c.Roll);
+		Assert.Equal(0, c.Yaw);
+		Assert.Equal(0, c.Throttle); //abu kartu - vienas kitą panaikina
+	}
+
+	[Fact]
 	public void TimeRunsOnlyWhenNotPaused()
 	{
 		Game game = new Game();
@@ -126,47 +172,85 @@ public class GameTests
 		game.Update(0.5f, input);
 		Assert.Equal(0.5f, game.Time());
 
-		input.Press(GameKey.Pause);
-		game.Update(0.5f, input);
-		input.EndStep();
+		Tap(game, input, GameKey.Pause);
 		Assert.True(game.IsPaused());
 		game.Update(0.5f, input);
 		Assert.Equal(0.5f, game.Time());
 	}
 
 	[Fact]
-	public void PauseKeyResumes()
+	public void PlaneDoesNotMoveWhilePaused()
 	{
 		Game game = new Game();
 		Input input = new Input();
 		game.Pause();
-		input.Press(GameKey.Pause);
-		game.Update(0.1f, input);
-		Assert.False(game.IsPaused());
-	}
-
-	[Fact]
-	public void CameraDoesNotMoveWhilePaused()
-	{
-		Game game = new Game();
-		Input input = new Input();
-		Vector3 start = game.Camera().Position;
-		game.Pause();
-		input.Press(GameKey.Forward);
+		Vector3 start = game.Aircraft().Position;
 		game.Update(1, input);
-		Assert.Equal(start, game.Camera().Position);
+		Assert.Equal(start, game.Aircraft().Position);
 	}
 
 	[Fact]
-	public void MovingChangesThePicture()
+	public void DivingIntoTheSeaIsACrash()
+	{
+		Game game = new Game();
+		CrashIntoTheSea(game, new Input());
+		Assert.Equal(GameState.Crashed, game.State());
+		Assert.Contains("KATASTROFA", game.Status());
+	}
+
+	[Fact]
+	public void CrashedPlaneStaysWhereItHit()
+	{
+		Game game = new Game();
+		Input input = new Input();
+		CrashIntoTheSea(game, input);
+		Vector3 wreck = game.Aircraft().Position;
+		game.Update(1, input);
+		Assert.Equal(wreck, game.Aircraft().Position);
+	}
+
+	[Fact]
+	public void RestartFliesAgainFromTheStart()
+	{
+		Game game = new Game();
+		Input input = new Input();
+		CrashIntoTheSea(game, input);
+		Tap(game, input, GameKey.Restart);
+		Assert.Equal(GameState.Flying, game.State());
+		Assert.Equal(Game.StartHeight, game.Aircraft().Position.Y, 0);
+		Assert.Equal(0, game.Time(), 1);
+	}
+
+	[Fact]
+	public void CameraSwitchKeyChangesView()
+	{
+		Game game = new Game();
+		Input input = new Input();
+		Tap(game, input, GameKey.SwitchCamera);
+		Assert.Equal(CameraMode.Cockpit, game.Camera().Mode);
+	}
+
+	[Fact]
+	public void StatusShowsSpeedAndHeight()
+	{
+		Game game = new Game();
+		string status = game.Status();
+		Assert.Contains(((int)MathF.Round(Plane.CruiseSpeed * 3.6f)) + " km/h", status);
+		Assert.Contains("aukštis", status);
+	}
+
+	[Fact]
+	public void FlyingChangesThePicture()
 	{
 		Game game = new Game();
 		game.Render();
 		Pixel[] before = game.Frame().Pixels().ToArray();
 
 		Input input = new Input();
-		input.Press(GameKey.TurnLeft);
-		game.Update(0.5f, input);
+		for (int i = 0; i < 30; i++)
+		{
+			game.Update(Dt, input);
+		}
 		game.Render();
 		Pixel[] after = game.Frame().Pixels().ToArray();
 

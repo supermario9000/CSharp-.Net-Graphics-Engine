@@ -139,10 +139,10 @@ public class InputTests
 	public void PressedKeyIsDownAndJustPressed()
 	{
 		Input input = new Input();
-		input.Press(GameKey.Forward);
-		Assert.True(input.IsDown(GameKey.Forward));
-		Assert.True(input.WasPressed(GameKey.Forward));
-		Assert.False(input.IsDown(GameKey.Back));
+		input.Press(GameKey.PitchUp);
+		Assert.True(input.IsDown(GameKey.PitchUp));
+		Assert.True(input.WasPressed(GameKey.PitchUp));
+		Assert.False(input.IsDown(GameKey.PitchDown));
 	}
 
 	[Fact]
@@ -192,23 +192,26 @@ public class InputTests
 	public void ReleaseAllClearsEverything()
 	{
 		Input input = new Input();
-		input.Press(GameKey.Forward);
-		input.Press(GameKey.TurnLeft);
+		input.Press(GameKey.PitchUp);
+		input.Press(GameKey.RollLeft);
 		input.ReleaseAll();
-		Assert.False(input.IsDown(GameKey.Forward));
-		Assert.False(input.IsDown(GameKey.TurnLeft));
-		Assert.False(input.WasPressed(GameKey.Forward));
+		Assert.False(input.IsDown(GameKey.PitchUp));
+		Assert.False(input.IsDown(GameKey.RollLeft));
+		Assert.False(input.WasPressed(GameKey.PitchUp));
 	}
 
 	[Fact]
 	public void WindowKeysMapToGameKeys()
 	{
-		Assert.True(GameWindow.TryGetGameKey(Keys.W, out GameKey forward));
-		Assert.Equal(GameKey.Forward, forward);
-		Assert.True(GameWindow.TryGetGameKey(Keys.Left, out GameKey turn));
-		Assert.Equal(GameKey.TurnLeft, turn);
+		Assert.True(GameWindow.TryGetGameKey(Keys.Down, out GameKey pull));
+		Assert.Equal(GameKey.PitchUp, pull); //kaip vairalazdė: į save - nosis aukštyn
+		Assert.True(GameWindow.TryGetGameKey(Keys.Left, out GameKey roll));
+		Assert.Equal(GameKey.RollLeft, roll);
+		Assert.True(GameWindow.TryGetGameKey(Keys.W, out GameKey throttle));
+		Assert.Equal(GameKey.ThrottleUp, throttle);
 		Assert.True(GameWindow.TryGetGameKey(Keys.P, out GameKey pause));
 		Assert.Equal(GameKey.Pause, pause);
 		Assert.False(GameWindow.TryGetGameKey(Keys.F12, out _));
 	}
+
 }

@@ -11,6 +11,9 @@ public class Camera
 	public float Near = 0.1f;
 	public float Far = 1000;
 
+	//kuri kryptis ekrane bus "viršus". Paprastai y ašis; pakreipus (pvz., lėktuvo kabinoje posvyrio metu) pasvyra ir horizontas
+	public Vector3 Up = Vector3.UnitY;
+
 	public Camera(Vector3 position, Vector3 target, float fovDegrees = 60)
 	{
 		if (position == target)
@@ -29,13 +32,23 @@ public class Camera
 	//pasaulio koordinatės -> kameros koordinatės: kamera atsiduria (0,0,0) ir žiūri -z kryptimi
 	public Matrix4x4 View()
 	{
-		Vector3 up = Vector3.UnitY;
 		Vector3 direction = VectorMath.Normalize(Target - Position);
-		if (VectorMath.Length(VectorMath.Cross(direction, up)) < 0.001f)
+		Vector3 up = Up;
+		//"viršus" negali būti lygiagretus žiūrėjimo krypčiai (ar nulinis) - tada neaišku, kur šonai. Tada imama atsarginė kryptis
+		if (IsParallel(direction, up))
+		{
+			up = Vector3.UnitY;
+		}
+		if (IsParallel(direction, up))
 		{
 			up = Vector3.UnitZ; //žiūrint tiesiai aukštyn arba žemyn, y ašis nebetinka "viršui" nurodyti
 		}
 		return Matrix4x4.CreateLookAt(Position, Target, up);
+	}
+
+	private static bool IsParallel(Vector3 direction, Vector3 up)
+	{
+		return VectorMath.Length(VectorMath.Cross(direction, up)) < 0.001f;
 	}
 
 	//kameros koordinatės -> projekcija: į w įrašomas atstumas iki kameros

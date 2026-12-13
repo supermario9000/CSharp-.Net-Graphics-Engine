@@ -87,12 +87,7 @@ public sealed class GameWindow : Form
 
 	private void UpdateTitle()
 	{
-		string title = string.Format("Skrydis - {0:0} FPS, {1:0.0} ms kadrui, {2} trikampių", fps.Fps(), fps.MillisecondsPerFrame(), game.TrianglesDrawn());
-		if (game.IsPaused())
-		{
-			title += " - PAUZĖ (P - tęsti)";
-		}
-		Text = title;
+		Text = string.Format("Skrydis - {0} | {1:0} FPS, {2:0.0} ms, {3} trikampių", game.Status(), fps.Fps(), fps.MillisecondsPerFrame(), game.TrianglesDrawn());
 	}
 
 	//---------- piešimas ----------
@@ -158,20 +153,20 @@ public sealed class GameWindow : Form
 	{
 		switch (keyCode)
 		{
-			case Keys.W: key = GameKey.Forward; return true;
-			case Keys.S: key = GameKey.Back; return true;
-			case Keys.A: key = GameKey.Left; return true;
-			case Keys.D: key = GameKey.Right; return true;
-			case Keys.E: key = GameKey.Up; return true;
-			case Keys.Q: key = GameKey.Down; return true;
-			case Keys.Left: key = GameKey.TurnLeft; return true;
-			case Keys.Right: key = GameKey.TurnRight; return true;
-			case Keys.Up: key = GameKey.LookUp; return true;
-			case Keys.Down: key = GameKey.LookDown; return true;
-			case Keys.ShiftKey: key = GameKey.Faster; return true;
+			//kaip tikroje vairalazdėje: rodyklė aukštyn = lazda nuo savęs = nosis žemyn
+			case Keys.Up: key = GameKey.PitchDown; return true;
+			case Keys.Down: key = GameKey.PitchUp; return true;
+			case Keys.Left: key = GameKey.RollLeft; return true;
+			case Keys.Right: key = GameKey.RollRight; return true;
+			case Keys.A: key = GameKey.YawLeft; return true;
+			case Keys.D: key = GameKey.YawRight; return true;
+			case Keys.W: key = GameKey.ThrottleUp; return true;
+			case Keys.S: key = GameKey.ThrottleDown; return true;
+			case Keys.C: key = GameKey.SwitchCamera; return true;
+			case Keys.R: key = GameKey.Restart; return true;
 			case Keys.P: key = GameKey.Pause; return true;
 		}
-		key = GameKey.Forward; //out parametrui reikia reikšmės net kai klavišas nežinomas; grąžinus false ji nenaudojama
+		key = GameKey.Pause; //out parametrui reikia reikšmės net kai klavišas nežinomas; grąžinus false ji nenaudojama
 		return false;
 	}
 

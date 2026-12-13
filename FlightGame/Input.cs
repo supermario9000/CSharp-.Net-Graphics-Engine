@@ -1,20 +1,19 @@
 ﻿namespace FlightGame;
 
-//žaidimo veiksmai. Žaidimas klausia "ar spaudžiamas Forward?", o ne "ar spaudžiamas W?".
+//žaidimo veiksmai. Žaidimas klausia "ar spaudžiamas PitchUp?", o ne "ar spaudžiamas rodyklė žemyn?".
 //kuris klavišas kuriam veiksmui - sprendžia langas (GameWindow.ToGameKey). Taip žaidimo logika nepriklauso nuo WinForms
 public enum GameKey
 {
-	Forward,
-	Back,
-	Left,
-	Right,
-	Up,
-	Down,
-	TurnLeft,
-	TurnRight,
-	LookUp,
-	LookDown,
-	Faster,
+	PitchUp,
+	PitchDown,
+	RollLeft,
+	RollRight,
+	YawLeft,
+	YawRight,
+	ThrottleUp,
+	ThrottleDown,
+	SwitchCamera,
+	Restart,
 	Pause
 }
 
