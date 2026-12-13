@@ -612,11 +612,23 @@ public class Model
 	}
 }
 
-class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti po klasiu deklaracija.
+public class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti po klasiu deklaracija.
 {
 	const string OutputFolder = "Images";
-	static void Main()
+	//be argumentų - visi eksperimentai. "demo" - demonstracija su index.html: dotnet run -c Release -- demo [kelias iki .obj]
+	static void Main(string[] args)
 	{
+		if (args.Length > 0 && args[0] == "demo")
+		{
+			string modelPath = "C:/Users/Marijus/Downloads/diablo3_pose.obj";
+			if (args.Length > 1)
+			{
+				modelPath = args[1];
+			}
+			Demo.Run("Demo", modelPath);
+			return;
+		}
+
 		TrikampiuEksperimentai();
 		SpalvuEksperimentai();
 		KuboEksperimentai();
@@ -1318,7 +1330,7 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 
 	//kvadratas nuo -size iki size, plokštumoje z = 0, atsuktas į +z.
 	//tekstūros koordinatės nuo uvMin (apatinis kairys kampas) iki uvMax (viršutinis dešinys)
-	static Model Square(float size, float uvMin, float uvMax)
+	public static Model Square(float size, float uvMin, float uvMax)
 	{
 		List<Vector3> corners = new List<Vector3>
 		{
@@ -1339,7 +1351,7 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 	}
 
 	//po vieną spalvą kiekvienai kubo sienai (2 trikampiai iš eilės - ta pati spalva)
-	static Pixel[] CubeColors()
+	public static Pixel[] CubeColors()
 	{
 		Pixel[] faces =
 		{
@@ -1374,7 +1386,7 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		return new Model(corners, faces);
 	}
 
-	static Pixel[] RandomColors(int count, int seed)
+	public static Pixel[] RandomColors(int count, int seed)
 	{
 		Random random = new Random(seed);
 		Pixel[] colors = new Pixel[count];
@@ -1386,7 +1398,7 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 	}
 
 	//world matrica, kuri bet kokio dydžio modelį perkelia į (0,0,0) ir sumažina / padidina taip, kad jis tilptų į spindulio 1 rutulį
-	static Matrix4x4 FitToUnitSize(Model model)
+	public static Matrix4x4 FitToUnitSize(Model model)
 	{
 		Vector3 min = model.Vert(0);
 		Vector3 max = model.Vert(0);

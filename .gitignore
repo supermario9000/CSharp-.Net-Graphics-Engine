@@ -4,6 +4,7 @@ obj/
 
 # generated images
 *.ppm
+Rasterizer/Demo/
 # except the reference images used by tests
 !Rasterizer.Tests/References/*.ppm
 
