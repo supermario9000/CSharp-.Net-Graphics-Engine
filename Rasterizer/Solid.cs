@@ -3,24 +3,56 @@
 //3D modelių piešimas užpildytais trikampiais. Artimesni paviršiai uždengia tolimesnius (depth buffer)
 public static class Solid
 {
-	//colors - po spalvą kiekvienam trikampiui. Jei spalvų mažiau negu trikampių, jos kartojasi iš eilės
-	public static void DrawModel(Image img, DepthBuffer depth, Model model, Matrix4x4 world, Camera camera, Pixel[] colors)
+	//colors - po spalvą kiekvienam trikampiui. Jei spalvų mažiau negu trikampių, jos kartojasi iš eilės.
+	//light - jei null, spalvos piešiamos tokios, kokios yra.
+	//cullBackFaces - ar praleisti nuo kameros nusisukusius trikampius. Tinka tik uždariems objektams (kubas, modelis),
+	//nes nusisukusius trikampius visada uždengia priekiniai. Plokščiam lapui jį reikia išjungti, kitaip iš galo jis dingsta.
+	//grąžina, kiek trikampių buvo piešta (neatmesta)
+	public static int DrawModel(Image img, DepthBuffer depth, Model model, Matrix4x4 world, Camera camera, Pixel[] colors,
+		DirectionalLight? light = null, bool cullBackFaces = false)
 	{
 		if (colors.Length == 0)
 		{
 			throw new ArgumentException("At least one color is needed");
 		}
 
-		Matrix4x4 matrix = Projection.FullMatrix(img.width, img.height, world, camera);
+		//modelis -> pasaulis daroma atskirai, nes normalės, šviesa ir kameros vieta yra pasaulio koordinatėse
+		Matrix4x4 viewAndProjection = Projection.FullMatrix(img.width, img.height, Matrix4x4.Identity, camera);
+		int drawn = 0;
 		for (int i = 0; i < model.NFaces(); i++)
 		{
-			DrawTriangle(img, depth, model.Vert(i, 0), model.Vert(i, 1), model.Vert(i, 2), matrix, colors[i % colors.Length]);
+			Vector3 a = VectorMath.TransformPoint(model.Vert(i, 0), world);
+			Vector3 b = VectorMath.TransformPoint(model.Vert(i, 1), world);
+			Vector3 c = VectorMath.TransformPoint(model.Vert(i, 2), world);
+			Vector3 normal = VectorMath.TriangleNormal(a, b, c);
+
+			if (cullBackFaces && !FacesCamera(a, normal, camera.Position))
+			{
+				continue;
+			}
+
+			Pixel color = colors[i % colors.Length];
+			if (light != null)
+			{
+				color = DirectionalLight.Shade(color, light.Brightness(normal));
+			}
+			DrawTriangle(img, depth, a, b, c, viewAndProjection, color);
+			drawn++;
 		}
+		return drawn;
 	}
 
-	public static void DrawModel(Image img, DepthBuffer depth, Model model, Matrix4x4 world, Camera camera, Pixel color)
+	public static int DrawModel(Image img, DepthBuffer depth, Model model, Matrix4x4 world, Camera camera, Pixel color,
+		DirectionalLight? light = null, bool cullBackFaces = false)
 	{
-		DrawModel(img, depth, model, world, camera, new Pixel[] { color });
+		return DrawModel(img, depth, model, world, camera, new Pixel[] { color }, light, cullBackFaces);
+	}
+
+	//trikampis atsuktas į kamerą, jei normalė rodo į tą pačią pusę kaip kryptis iš trikampio į kamerą.
+	//tai tas pats, kas tikrinti, ar ekrane viršūnės eina prieš laikrodžio rodyklę
+	public static bool FacesCamera(Vector3 pointOnTriangle, Vector3 normal, Vector3 cameraPosition)
+	{
+		return VectorMath.Dot(normal, cameraPosition - pointOnTriangle) > 0;
 	}
 
 	private static void DrawTriangle(Image img, DepthBuffer depth, Vector3 a, Vector3 b, Vector3 c, Matrix4x4 matrix, Pixel color)

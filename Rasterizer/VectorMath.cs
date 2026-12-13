@@ -42,6 +42,13 @@ public static class VectorMath
 		return new Vector3(v.X / length, v.Y / length, v.Z / length);
 	}
 
+	//trikampio normalė: statmena jam, ilgio 1.
+	//jei žiūrint į trikampį viršūnės a, b, c eina prieš laikrodžio rodyklę, normalė rodo į žiūrintįjį
+	public static Vector3 TriangleNormal(Vector3 a, Vector3 b, Vector3 c)
+	{
+		return Normalize(Cross(b - a, c - a));
+	}
+
 	//---------- matricos taikymas vektoriui ----------
 
 	//kiekvienas rezultato skaičius = vektoriaus dot su vienu matricos stulpeliu

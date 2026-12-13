@@ -508,6 +508,7 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		SpalvuEksperimentai();
 		KuboEksperimentai();
 		GylioEksperimentai();
+		SviesosEksperimentai();
 		RenderObjFile("C:/Users/Marijus/Downloads/diablo3_pose.obj");
 		PagrindiniaiEksperimentai(); //paskutinis, nes trunka apie minutę
 	}
@@ -968,6 +969,37 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 			depth.Clear();
 			Solid.DrawModel(img, depth, model, world, new Camera(new Vector3(1.4f, 0.8f, 1.5f), Vector3.Zero), colors);
 			SaveImageAsPPM(img, "12_4_modelis_uzpildytas_kampas");
+
+			//12.5-12.6 - apšviestas modelis, nusisukę trikampiai atmetami
+			DirectionalLight light = new DirectionalLight(new Vector3(1, 1, 2));
+			Pixel grey = new Pixel(220, 220, 220, 255);
+			Camera front = new Camera(new Vector3(0, 0, 2.2f), Vector3.Zero);
+			Stopwatch stopWatch = new Stopwatch();
+
+			img.Clear();
+			depth.Clear();
+			stopWatch.Restart();
+			Solid.DrawModel(img, depth, model, world, front, grey, light, cullBackFaces: false);
+			stopWatch.Stop();
+			Console.WriteLine($"Experiment 12.5: without culling {model.NFaces()} triangles drawn, {stopWatch.Elapsed.TotalMilliseconds:F0} ms");
+			Image withoutCulling = new Image(img.width, img.height);
+			withoutCulling.Clear();
+			Solid.DrawModel(withoutCulling, new DepthBuffer(img.width, img.height), model, world, front, grey, light, cullBackFaces: false);
+
+			img.Clear();
+			depth.Clear();
+			stopWatch.Restart();
+			int drawn = Solid.DrawModel(img, depth, model, world, front, grey, light, cullBackFaces: true);
+			stopWatch.Stop();
+			Console.WriteLine($"  with culling {drawn} triangles drawn, {stopWatch.Elapsed.TotalMilliseconds:F0} ms");
+			//jei .obj faile viršūnės surašytos prieš laikrodžio rodyklę, atmetami tik nematomi trikampiai ir vaizdas beveik nepasikeičia
+			Console.WriteLine($"  different pixels with and without culling: {CountDifferentPixels(withoutCulling, img)}");
+			SaveImageAsPPM(img, "12_5_modelis_apsviestas");
+
+			img.Clear();
+			depth.Clear();
+			Solid.DrawModel(img, depth, model, world, new Camera(new Vector3(1.4f, 0.8f, 1.5f), Vector3.Zero), grey, light, cullBackFaces: true);
+			SaveImageAsPPM(img, "12_6_modelis_apsviestas_kampas");
 		}
 		catch (IOException e) //pvz. failo nėra
 		{
@@ -1032,6 +1064,81 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 			Solid.DrawModel(reversedImg, reversedDepth, reversedCube, world, camera, reversedColors);
 			Console.WriteLine($"Experiment 13.3 frame {frame + 1}: different pixels when drawn in reverse order: {CountDifferentPixels(img, reversedImg)} (0, sometimes 1 on the outline)");
 		}
+	}
+
+	//eksperimentas 14 - šviesa ir nusisukusių trikampių atmetimas (back-face culling)
+	static void SviesosEksperimentai()
+	{
+		Model cube = Model.Cube();
+		Pixel white = new Pixel(255, 255, 255, 255);
+		Camera camera = new Camera(new Vector3(4, 3, 5), Vector3.Zero);
+		Image img = new Image(256, 256);
+		DepthBuffer depth = new DepthBuffer(256, 256);
+
+		//14.1 - baltas kubas, šviesa iš viršaus, dešinės ir priekio. Visos 3 matomos sienos skirtingo šviesumo
+		img.Clear();
+		int drawn = Solid.DrawModel(img, depth, cube, Matrix4x4.Identity, camera, white, new DirectionalLight(new Vector3(1, 2, 3)), cullBackFaces: true);
+		Console.WriteLine($"\nExperiment 14.1: {drawn} of {cube.NFaces()} triangles drawn (must be 6: 3 sides)");
+		CheckBrightness("front (z)", img, 120, 150);
+		CheckBrightness("right (x)", img, 165, 130);
+		CheckBrightness("top (y)", img, 120, 95);
+		SaveImageAsPPM(img, "14_1_apsviestas_kubas");
+
+		//14.2 - ta pati scena, šviesa iš skirtingų pusių: šviesiausia ta siena, į kurią šviesa krenta tiesiai
+		Vector3[] lights = { Vector3.UnitZ, Vector3.UnitX, Vector3.UnitY, -Vector3.One };
+		string[] names = { "priekis", "desine", "virsus", "is_galo" };
+		for (int i = 0; i < lights.Length; i++)
+		{
+			img.Clear();
+			depth.Clear();
+			Solid.DrawModel(img, depth, cube, Matrix4x4.Identity, camera, white, new DirectionalLight(lights[i]), cullBackFaces: true);
+			SaveImageAsPPM(img, "14_2_sviesa_" + names[i]);
+		}
+
+		//14.3 - viršūnės atvirkštine tvarka (pagal laikrodžio rodyklę): atmetamos priekinės sienos, matomos galinės (vidus)
+		List<Vector3> corners = new List<Vector3>();
+		List<int> faces = new List<int>();
+		for (int i = 0; i < cube.NFaces(); i++)
+		{
+			for (int j = 2; j >= 0; j--)
+			{
+				corners.Add(cube.Vert(i, j));
+				faces.Add(corners.Count - 1);
+			}
+		}
+		img.Clear();
+		depth.Clear();
+		Solid.DrawModel(img, depth, new Model(corners, faces), Matrix4x4.Identity, camera, CubeColors(), null, cullBackFaces: true);
+		SaveImageAsPPM(img, "14_3_atvirkscia_tvarka");
+
+		//14.4 - sukamas kubas su atmetimu: 13.3 vieno pikselio skirtumų nebelieka
+		Model reversedCube = Reversed(cube);
+		Pixel[] colors = CubeColors();
+		Pixel[] reversedColors = (Pixel[])colors.Clone();
+		Array.Reverse(reversedColors);
+		Image reversedImg = new Image(256, 256);
+		int framesWithDifferences = 0;
+		for (int frame = 0; frame < 1000; frame++)
+		{
+			Matrix4x4 world = VectorMath.Multiply(VectorMath.RotationX(frame * 0.0137f), VectorMath.RotationY(frame * 0.0291f));
+			Camera spinCamera = new Camera(new Vector3(0, 1.5f, 5), Vector3.Zero);
+
+			img.Clear();
+			Solid.DrawModel(img, new DepthBuffer(256, 256), cube, world, spinCamera, colors, null, cullBackFaces: true);
+			reversedImg.Clear();
+			Solid.DrawModel(reversedImg, new DepthBuffer(256, 256), reversedCube, world, spinCamera, reversedColors, null, cullBackFaces: true);
+			if (CountDifferentPixels(img, reversedImg) > 0)
+			{
+				framesWithDifferences++;
+			}
+		}
+		Console.WriteLine($"Experiment 14.4: 1000 frames, frames that change in reverse order: {framesWithDifferences} (must be 0)");
+	}
+
+	//parodo pikselio šviesumą (0-255). Kubas baltas, todėl visi trys kanalai vienodi
+	static void CheckBrightness(string name, Image img, int x, int y)
+	{
+		Console.WriteLine($"  {name} ({x}, {y}): {img.GetPixel(x, y).R}");
 	}
 
 	//po vieną spalvą kiekvienai kubo sienai (2 trikampiai iš eilės - ta pati spalva)
