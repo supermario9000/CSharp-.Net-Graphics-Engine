@@ -628,7 +628,7 @@ public class Program // kaip int main() per c++, csharp neleidzia funkciju apsir
 	{
 		if (args.Length > 0 && args[0] == "demo")
 		{
-			string modelPath = "C:/Users/Marijus/Downloads/diablo3_pose.obj";
+			string modelPath = Demo.DefaultModelPath;
 			if (args.Length > 1)
 			{
 				modelPath = args[1];

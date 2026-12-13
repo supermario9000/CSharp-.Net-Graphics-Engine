@@ -25,4 +25,11 @@ internal static class NativeMethods
 	[DllImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	internal static extern bool PeekMessage(out Message message, IntPtr window, uint filterMin, uint filterMax, uint remove);
+
+	//prijungia programą prie jau atidaryto konsolės lango (terminalo). AttachParentProcess - prie to, iš kurio programa paleista
+	internal const int AttachParentProcess = -1;
+
+	[DllImport("kernel32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	internal static extern bool AttachConsole(int processId);
 }

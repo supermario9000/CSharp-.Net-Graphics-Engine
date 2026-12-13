@@ -4,7 +4,8 @@ obj/
 
 # generated images
 *.ppm
-Rasterizer/Demo/
+# demonstracinis puslapis (sukuriamas iš naujo)
+Demo/
 # except the reference images used by tests
 !Rasterizer.Tests/References/*.ppm
 

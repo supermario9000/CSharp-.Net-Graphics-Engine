@@ -5,8 +5,30 @@ public static class Program
 	//[STAThread] - langų sistema reikalauja, kad visi langai gyventų vienoje gijoje ("single-threaded apartment").
 	//be šito kai kurie Windows dalykai (pvz., iškarpinė, failų dialogai) neveiktų
 	[STAThread]
-	public static int Main()
+	public static int Main(string[] args)
 	{
+		//"demo" - be lango sukuria demonstracinį puslapį (branduolio ir žaidimo dalys): dotnet run --project FlightGame -c Release -- demo [kelias iki .obj]
+		if (args.Length > 0 && args[0] == "demo")
+		{
+			//WinExe neturi konsolės. Prisijungiama prie terminalo, iš kurio paleista, kad matytųsi eiga
+			NativeMethods.AttachConsole(NativeMethods.AttachParentProcess);
+			string modelPath = Demo.DefaultModelPath;
+			if (args.Length > 1)
+			{
+				modelPath = args[1];
+			}
+			try
+			{
+				GameDemo.Run("Demo", modelPath);
+				return 0;
+			}
+			catch (Exception e)
+			{
+				Console.Error.WriteLine("Demonstracija sustojo dėl klaidos:\n" + e);
+				return 1;
+			}
+		}
+
 		//WinForms nustatymai: ryškumo (DPI) režimas, šriftai, vizualinis stilius
 		ApplicationConfiguration.Initialize();
 

@@ -4,11 +4,15 @@ using System.Numerics;
 using System.Text;
 
 //demonstracija: per kelias sekundes sukuria pagrindinius paveikslėlius (PNG) ir index.html puslapį su paaiškinimais.
-//paleidimas iš Rasterizer aplanko: dotnet run -c Release -- demo [kelias iki .obj]
+//tik branduolys: dotnet run --project Rasterizer -c Release -- demo [kelias iki .obj]
+//su žaidimu (pilna versija): dotnet run --project FlightGame -c Release -- demo [kelias iki .obj]
+//žaidimas prideda savo dalis per parametrą more - branduolys apie žaidimą nieko nežino
 public static class Demo
 {
+	public const string DefaultModelPath = "C:/Users/Marijus/Downloads/diablo3_pose.obj";
+
 	//vienas paveikslėlis puslapyje
-	private class Picture
+	public class Picture
 	{
 		public string File;
 		public string Caption;
@@ -21,16 +25,20 @@ public static class Demo
 	}
 
 	//viena puslapio dalis: antraštė, paaiškinimas ir paveikslėliai
-	private class Section
+	public class Section
 	{
 		public string Title;
+		public string Summary; //viena eilutė kūrimo eigos lentelei puslapio viršuje
 		public string Text;
 		public List<Picture> Pictures = new List<Picture>();
 		public List<string> AnimationFrames = new List<string>();
+		public int FrameMilliseconds = 80;
+		public string ExtraHtml = ""; //papildomas HTML po paveikslėliais (legenda, lentelė). Jį kuria programa, ne vartotojas
 
-		public Section(string title, string text)
+		public Section(string title, string summary, string text)
 		{
 			Title = title;
+			Summary = summary;
 			Text = text;
 		}
 	}
@@ -44,7 +52,8 @@ public static class Demo
 	private static string folder = "Demo";
 	private static List<Section> sections = new List<Section>();
 
-	public static void Run(string outputFolder, string modelPath)
+	//more - papildomi žingsniai (pvz., žaidimo dalys), įvykdomi po branduolio dalių
+	public static void Run(string outputFolder, string modelPath, Action? more = null)
 	{
 		folder = outputFolder;
 		sections.Clear();
@@ -87,6 +96,11 @@ public static class Demo
 		{
 			Step("7. Sukamas modelis", () => Turntable(model, texture));
 		}
+		if (more != null)
+		{
+			more();
+		}
+		Step("Kūrimo eiga", History);
 
 		string page = Path.Combine(folder, "index.html");
 		File.WriteAllText(page, Html(), new UTF8Encoding(false));
@@ -94,7 +108,7 @@ public static class Demo
 		Console.WriteLine($"\nBaigta per {total.Elapsed.TotalSeconds:F1} s. Atidarykite {Path.GetFullPath(page)}");
 	}
 
-	private static void Step(string name, Action action)
+	public static void Step(string name, Action action)
 	{
 		Stopwatch watch = Stopwatch.StartNew();
 		action();
@@ -102,7 +116,7 @@ public static class Demo
 		Console.WriteLine($"{name,-22} {watch.Elapsed.TotalMilliseconds,7:F0} ms");
 	}
 
-	private static Picture Save(Image img, string name, string caption)
+	public static Picture Save(Image img, string name, string caption)
 	{
 		Png.Save(img, Path.Combine(folder, name + ".png"));
 		return new Picture(name + ".png", caption);
@@ -115,11 +129,22 @@ public static class Demo
 		return img;
 	}
 
+	public static void Add(Section section)
+	{
+		sections.Add(section);
+	}
+
+	public static string Folder()
+	{
+		return folder;
+	}
+
 	//---------- dalys ----------
 
 	private static void Lines()
 	{
 		Section section = new Section("1. Linijos",
+			"Bresenhamo linijos, palygintos su paprastu algoritmu",
 			"Bresenhamo algoritmas: linija brėžiama naudojant tik sveikųjų skaičių sudėtį ir palyginimą, be dalybos ir be slankiojo kablelio. " +
 			"Eksperimentas su 30 mln. atsitiktinių linijų parodė, kad jis 2–3,5 karto greitesnis už paprastą algoritmą, o rezultatas skiriasi mažiau nei 1 % pikselių.");
 
@@ -139,6 +164,7 @@ public static class Demo
 	private static void Triangles()
 	{
 		Section section = new Section("2. Trikampiai",
+			"Trikampių užpildymas, baricentrinės koordinatės, spalvų interpoliacija",
 			"Trikampis užpildomas tikrinant kiekvieną pikselį jį gaubiančiame stačiakampyje: pikselis yra viduje, jei jis toje pačioje visų trijų kraštinių pusėje (kraštinių funkcijos). " +
 			"Tos pačios funkcijos duoda baricentrines koordinates – kiek kiekviena viršūnė „veikia“ pikselį. Jomis tolygiai sumaišomos viršūnių spalvos.");
 
@@ -157,6 +183,7 @@ public static class Demo
 	private static void Wireframes(Model? model)
 	{
 		Section section = new Section("3. 3D karkasas",
+			"Vektoriai, matricos, kamera, perspektyva, linijų nukirpimas, .obj modeliai",
 			"Kiekvienas 3D taškas keliauja: modelis → pasaulis → kamera → projekcija → dalyba iš w → pikselis. " +
 			"Visi žingsniai sujungiami į vieną 4×4 matricą. Po projekcijos w lygus atstumui iki kameros, todėl padalinus iš jo tolimesni objektai tampa mažesni. " +
 			"Linijos, išeinančios už kameros matymo lauko ar už jos, nukerpamos dar prieš dalybą iš w.");
@@ -185,6 +212,7 @@ public static class Demo
 	private static void DepthBuffers(Model? model)
 	{
 		Section section = new Section("4. Gylio buferis",
+			"Užpildyti 3D trikampiai, gylio buferis, trikampių nukirpimas",
 			"Kiekvienam pikseliui saugomas atstumas iki arčiausio jau nupiešto taško. Naujas pikselis piešiamas tik tada, kai jis arčiau. " +
 			"Todėl trikampių piešimo tvarka nebesvarbi – tai patikrinta piešiant tuos pačius trikampius atvirkštine tvarka. " +
 			"Trikampiai, kurie dalinai yra už kameros, nukerpami ir vėl suskaidomi į trikampius.");
@@ -218,6 +246,7 @@ public static class Demo
 	private static void Lighting(Model? model)
 	{
 		Section section = new Section("5. Šviesa",
+			"Normalės, Lamberto šviesa, nusisukusių trikampių atmetimas",
 			"Kiekvieno trikampio normalė gaunama dviejų kraštinių vektorine sandauga. " +
 			"Šviesumas = aplinkos šviesa + (1 − aplinkos šviesa) · max(0, normalė · kryptis į šviesą) (Lamberto dėsnis). " +
 			"Nuo kameros nusisukę trikampiai praleidžiami (back-face culling): uždarame objekte jų vis tiek nesimato, o darbo sumažėja beveik perpus.");
@@ -241,6 +270,7 @@ public static class Demo
 	private static void Textures(Model? model, Texture? texture)
 	{
 		Section section = new Section("6. Tekstūros",
+			"UV koordinatės, perspektyvos pataisymas, TGA failai",
 			"Kiekviena viršūnė turi tekstūros koordinates (u, v), kurios nurodo, kuri paveikslėlio vieta prie jos „prisegta“. " +
 			"Ekrane tolygiai maišyti galima tik u/w, v/w ir 1/w, todėl kiekviename pikselyje padalinama atgal. " +
 			"Be šio pataisymo tolimoji trikampio dalis gauna per daug tekstūros ir ji „lūžta“ per trikampio įstrižainę.");
@@ -283,7 +313,7 @@ public static class Demo
 		Pixel color = new Pixel(220, 220, 220, 255);
 		Stopwatch render = new Stopwatch();
 
-		Section section = new Section("7. Sukamas modelis", "");
+		Section section = new Section("7. Sukamas modelis", "Visas branduolys kartu: animacija, PNG įrašymas", "");
 		for (int i = 0; i < frames; i++)
 		{
 			Matrix4x4 world = VectorMath.Multiply(fit, VectorMath.RotationY(2 * MathF.PI * i / frames));
@@ -313,6 +343,145 @@ public static class Demo
 		return new Pixel((byte)Math.Round(255 * r), (byte)Math.Round(255 * g), (byte)Math.Round(255 * b), 255);
 	}
 
+	//---------- kūrimo eiga ----------
+
+	//statistika iš pačių šaltinio failų ir git istorija. Skaičiuojama kaskart, todėl visada atitinka tikrą kodą
+	private static void History()
+	{
+		Section section = new Section("Kūrimo eiga", "",
+			"Projektas kurtas etapais pagal planą (plan.md): kiekvienas etapas – veikiantis rezultatas, automatiniai testai ir atskiras įrašas git istorijoje. " +
+			"Skaičiai suskaičiuoti šio puslapio kūrimo metu iš pačių šaltinio failų (be sugeneruotų bin/obj aplankų).");
+		string? root = FindRepositoryRoot();
+		if (root == null)
+		{
+			section.Text += " Šaltinio failai nerasti, todėl statistika praleista.";
+			sections.Add(section);
+			return;
+		}
+
+		string[,] projects =
+		{
+			{ "Rasterizer", "Piešimo branduolys" },
+			{ "Rasterizer.Tests", "Branduolio testai" },
+			{ "FlightGame", "Žaidimas „Skrydis“" },
+			{ "FlightGame.Tests", "Žaidimo testai" }
+		};
+		StringBuilder html = new StringBuilder();
+		html.Append("<table>\n<tr><th>Projektas</th><th>Paskirtis</th><th class=\"num\">Failai</th><th class=\"num\">Eilutės</th><th class=\"num\">Testai</th></tr>\n");
+		int totalFiles = 0;
+		int totalLines = 0;
+		int totalTests = 0;
+		for (int i = 0; i < projects.GetLength(0); i++)
+		{
+			string directory = Path.Combine(root, projects[i, 0]);
+			if (!Directory.Exists(directory))
+			{
+				continue;
+			}
+			(int files, int lines, int tests) = CountSource(directory);
+			totalFiles += files;
+			totalLines += lines;
+			totalTests += tests;
+			html.Append($"<tr><td><code>{Encode(projects[i, 0])}</code></td><td>{Encode(projects[i, 1])}</td><td class=\"num\">{files}</td><td class=\"num\">{lines}</td><td class=\"num\">{tests}</td></tr>\n");
+		}
+		html.Append($"<tr class=\"total\"><td>Iš viso</td><td></td><td class=\"num\">{totalFiles}</td><td class=\"num\">{totalLines}</td><td class=\"num\">{totalTests}</td></tr>\n</table>\n");
+		html.Append("<p class=\"note\">Testai – automatiniai patikrinimai (<code>dotnet test</code>), kiekvienas atvejis skaičiuojamas atskirai.</p>\n");
+
+		List<string[]> commits = GitLog(root);
+		if (commits.Count > 0)
+		{
+			html.Append($"<h3>Pakeitimų istorija (git, {commits.Count} įrašai)</h3>\n<table>\n<tr><th>Data</th><th>Įrašas</th><th>Aprašymas</th></tr>\n");
+			foreach (string[] commit in commits)
+			{
+				html.Append($"<tr><td class=\"date\">{Encode(commit[1])}</td><td><code>{Encode(commit[0])}</code></td><td>{Encode(commit[2])}</td></tr>\n");
+			}
+			html.Append("</table>\n");
+		}
+		section.ExtraHtml = html.ToString();
+		sections.Add(section);
+	}
+
+	//ieškoma aplanko su Rasterizer.sln: pradedant nuo dabartinio aplanko ir einant aukštyn
+	private static string? FindRepositoryRoot()
+	{
+		string[] starts = { Directory.GetCurrentDirectory(), AppContext.BaseDirectory };
+		foreach (string start in starts)
+		{
+			DirectoryInfo? directory = new DirectoryInfo(start);
+			while (directory != null)
+			{
+				if (File.Exists(Path.Combine(directory.FullName, "Rasterizer.sln")))
+				{
+					return directory.FullName;
+				}
+				directory = directory.Parent;
+			}
+		}
+		return null;
+	}
+
+	//.cs failai, eilutės ir testų atvejai (kiekvienas [Fact] ir kiekvienas [InlineData] - atskiras testas)
+	private static (int files, int lines, int tests) CountSource(string directory)
+	{
+		int files = 0;
+		int lines = 0;
+		int tests = 0;
+		foreach (string file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
+		{
+			string relative = Path.GetRelativePath(directory, file);
+			if (relative.StartsWith("bin" + Path.DirectorySeparatorChar) || relative.StartsWith("obj" + Path.DirectorySeparatorChar))
+			{
+				continue;
+			}
+			files++;
+			foreach (string line in File.ReadLines(file))
+			{
+				lines++;
+				string trimmed = line.Trim();
+				if (trimmed.StartsWith("[Fact") || trimmed.StartsWith("[InlineData"))
+				{
+					tests++;
+				}
+			}
+		}
+		return (files, lines, tests);
+	}
+
+	//git istorija nuo seniausio įrašo: { trumpas kodas, data, aprašymas }. Jei git neįdiegtas - tuščias sąrašas
+	private static List<string[]> GitLog(string root)
+	{
+		List<string[]> commits = new List<string[]>();
+		try
+		{
+			ProcessStartInfo info = new ProcessStartInfo("git", "log --reverse --date=short --format=%h%x09%ad%x09%s");
+			info.WorkingDirectory = root;
+			info.RedirectStandardOutput = true;
+			info.UseShellExecute = false;
+			info.CreateNoWindow = true;
+			info.StandardOutputEncoding = Encoding.UTF8;
+			using Process? git = Process.Start(info);
+			if (git == null)
+			{
+				return commits;
+			}
+			string output = git.StandardOutput.ReadToEnd();
+			git.WaitForExit(5000);
+			foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+			{
+				string[] parts = line.TrimEnd('\r').Split('\t', 3);
+				if (parts.Length == 3)
+				{
+					commits.Add(parts);
+				}
+			}
+		}
+		catch (System.ComponentModel.Win32Exception)
+		{
+			//git nerastas - istorija tiesiog nerodoma
+		}
+		return commits;
+	}
+
 	//---------- puslapis ----------
 
 	private static string Html()
@@ -323,34 +492,75 @@ public static class Demo
 <head>
 <meta charset=""utf-8"">
 <meta name=""viewport"" content=""width=device-width, initial-scale=1"">
-<title>Programinis rasterizatorius C# kalba</title>
+<title>Programinis rasterizatorius ir skrydžio žaidimas C# kalba</title>
 <style>
   body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 0 auto; padding: 32px 20px 64px; background: #f6f6f4; color: #1d1d1b; line-height: 1.55; }
   h1 { font-size: 30px; margin-bottom: 4px; }
   .lead { font-size: 17px; color: #444; max-width: 780px; }
   h2 { font-size: 22px; margin: 48px 0 6px; border-top: 1px solid #ddd; padding-top: 28px; }
-  .text { max-width: 780px; color: #333; }
+  h3 { font-size: 17px; margin: 28px 0 8px; }
+  .text { max-width: 780px; color: #333; white-space: pre-line; }
   .pictures { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 16px; }
   figure { margin: 0; flex: 1 1 300px; max-width: 520px; }
   figure img { width: 100%; display: block; border-radius: 6px; image-rendering: pixelated; background: #000; }
   figcaption { font-size: 14px; color: #555; margin-top: 6px; }
   .pipeline { font-family: ui-monospace, monospace; background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 10px 14px; display: inline-block; margin-top: 8px; }
   code { font-family: ui-monospace, monospace; background: #e9e9e6; padding: 1px 5px; border-radius: 4px; }
-  #animation { max-width: 500px; width: 100%; border-radius: 6px; background: #000; display: block; }
+  table { border-collapse: collapse; margin-top: 12px; font-size: 14px; background: #fff; }
+  th, td { text-align: left; padding: 5px 12px; border-bottom: 1px solid #e3e3e0; vertical-align: top; }
+  th { font-weight: 600; color: #444; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.date { white-space: nowrap; color: #555; }
+  tr.total td { font-weight: 600; border-top: 2px solid #ccc; }
+  .note { font-size: 13px; color: #666; }
+  .timeline td:first-child { white-space: nowrap; }
+  .timeline a { color: #1d5fb4; text-decoration: none; }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: #333; margin-top: 10px; }
+  .legend span::before { content: """"; display: inline-block; width: 18px; height: 3px; border-radius: 2px; background: var(--c); vertical-align: middle; margin-right: 6px; }
+  details { margin-top: 10px; font-size: 14px; }
+  .animation { margin-top: 16px; max-width: 720px; width: 100%; border-radius: 6px; background: #000; display: block; image-rendering: pixelated; }
   button { margin-top: 8px; font-size: 14px; padding: 6px 14px; border-radius: 6px; border: 1px solid #bbb; background: #fff; cursor: pointer; }
   footer { margin-top: 56px; border-top: 1px solid #ddd; padding-top: 20px; font-size: 14px; color: #555; }
 </style>
+<script>
+  //animacija iš atskirų PNG kadrų su mygtuku ""sustabdyti / tęsti""
+  function animate(imageId, buttonId, frames, milliseconds) {
+    frames.forEach(f => { const i = new Image(); i.src = f; });
+    let index = 0;
+    let running = true;
+    const img = document.getElementById(imageId);
+    setInterval(() => { if (running) { index = (index + 1) % frames.length; img.src = frames[index]; } }, milliseconds);
+    document.getElementById(buttonId).onclick = (e) => {
+      running = !running;
+      if (running) { e.target.textContent = ""Sustabdyti""; } else { e.target.textContent = ""Tęsti""; }
+    };
+  }
+</script>
 </head>
 <body>
-<h1>Programinis rasterizatorius C# kalba</h1>
+<h1>Programinis rasterizatorius ir skrydžio žaidimas C# kalba</h1>
 <p class=""lead"">Visi vaizdai sukurti be grafinės plokštės ir be grafikos bibliotekų: kiekvieno pikselio spalvą apskaičiuoja pati programa.
-Projektas eina nuo vieno pikselio iki apšviesto 3D modelio su tekstūra.</p>
-<div class=""pipeline"">.obj modelis → matricos → nukirpimas → rasterizavimas → gylio buferis → šviesa ir tekstūra → paveikslėlis</div>
-");
+Projektas eina nuo vieno pikselio iki apšviesto 3D modelio su tekstūra, o ant šio piešimo branduolio pastatytas žaidimas – skrydis virš sugeneruotos salos.</p>
+<div class=""pipeline"">modelis → matricos → nukirpimas → rasterizavimas → gylio buferis → šviesa ir tekstūra → paveikslėlis → langas</div>
 
-		foreach (Section section in sections)
+<h2>Etapai</h2>
+<table class=""timeline"">
+<tr><th>Etapas</th><th>Kas padaryta</th></tr>
+<tr><td>Pradžia</td><td>C# pagrindai, paveikslėlis atmintyje (vienmatis pikselių masyvas), įrašymas PPM formatu, pirmieji testai</td></tr>
+");
+		for (int i = 0; i < sections.Count; i++)
 		{
-			html.Append($"\n<h2>{Encode(section.Title)}</h2>\n<p class=\"text\">{Encode(section.Text)}</p>\n");
+			if (sections[i].Summary.Length > 0)
+			{
+				html.Append($"<tr><td><a href=\"#s{i}\">{Encode(sections[i].Title)}</a></td><td>{Encode(sections[i].Summary)}</td></tr>\n");
+			}
+		}
+		html.Append("</table>\n");
+
+		for (int i = 0; i < sections.Count; i++)
+		{
+			Section section = sections[i];
+			html.Append($"\n<h2 id=\"s{i}\">{Encode(section.Title)}</h2>\n<p class=\"text\">{Encode(section.Text)}</p>\n");
 			if (section.Pictures.Count > 0)
 			{
 				html.Append("<div class=\"pictures\">\n");
@@ -362,27 +572,21 @@ Projektas eina nuo vieno pikselio iki apšviesto 3D modelio su tekstūra.</p>
 			}
 			if (section.AnimationFrames.Count > 0)
 			{
-				html.Append($"<img id=\"animation\" src=\"{section.AnimationFrames[0]}\" alt=\"Sukamas modelis\">\n");
-				html.Append("<button id=\"toggle\">Sustabdyti</button>\n");
-				html.Append("<script>\n  const frames = [");
+				html.Append($"<img class=\"animation\" id=\"animation{i}\" src=\"{section.AnimationFrames[0]}\" alt=\"{Encode(section.Title)}\">\n");
+				html.Append($"<button id=\"toggle{i}\">Sustabdyti</button>\n");
+				html.Append($"<script>animate(\"animation{i}\", \"toggle{i}\", [");
 				html.Append(string.Join(", ", section.AnimationFrames.Select(f => "\"" + f + "\"")));
-				html.Append(@"];
-  frames.forEach(f => { const i = new Image(); i.src = f; });
-  let index = 0;
-  let running = true;
-  const img = document.getElementById(""animation"");
-  setInterval(() => { if (running) { index = (index + 1) % frames.length; img.src = frames[index]; } }, 80);
-  document.getElementById(""toggle"").onclick = (e) => { running = !running; e.target.textContent = running ? ""Sustabdyti"" : ""Tęsti""; };
-</script>
-");
+				html.Append($"], {section.FrameMilliseconds});</script>\n");
 			}
+			html.Append(section.ExtraHtml);
 		}
 
 		html.Append(@"
 <footer>
-<p><b>Kaip paleisti.</b> Iš <code>Rasterizer</code> aplanko: <code>dotnet run -c Release -- demo</code> (neprivaloma: kelias iki .obj failo; tekstūra ieškoma šalia jo, pavadinimu <code>&lt;modelis&gt;_diffuse.tga</code>). Šis puslapis ir visi paveikslėliai sukuriami iš naujo kiekvieną kartą.</p>
-<p><b>Testai.</b> Iš projekto šaknies: <code>dotnet test</code>. Automatiniai testai tikrina pikselių ribas, linijas, trikampius, matricas, kamerą, nukirpimą, gylio buferį, šviesą, tekstūras ir failų skaitymą.</p>
-<p><b>Priemonės.</b> C#, .NET 9; iš <code>System.Numerics</code> naudojami tik vektorių tipai ir kameros bei perspektyvos matricos. Linijos, trikampiai, nukirpimas, gylio buferis, šviesa, tekstūros, TGA skaitymas ir PNG rašymas parašyti savarankiškai. Modelis – iš TinyRenderer pamokų.</p>
+<p><b>Kaip paleisti.</b> Iš projekto šaknies. Žaidimas: <code>dotnet run --project FlightGame -c Release</code>. Šis puslapis: <code>dotnet run --project FlightGame -c Release -- demo</code> (tik branduolio dalys: <code>dotnet run --project Rasterizer -c Release -- demo</code>). Neprivalomas paskutinis argumentas – kelias iki .obj failo; tekstūra ieškoma šalia jo, pavadinimu <code>&lt;modelis&gt;_diffuse.tga</code>. Puslapis ir visi paveikslėliai sukuriami iš naujo kiekvieną kartą.</p>
+<p><b>Valdymas žaidime.</b> ↓/↑ – nosis aukštyn/žemyn (kaip vairalazdė), ←/→ – posvyris, A/D – vairas, W/S – trauka, C – kamera, R – iš naujo, P – pauzė, Esc – išeiti.</p>
+<p><b>Testai.</b> Iš projekto šaknies: <code>dotnet test</code>. Tikrinami pikseliai, linijos, trikampiai, matricos, kamera, nukirpimas, gylio buferis, šviesa, tekstūros, failai, žaidimo ciklas, klaviatūra, vaizdo perdavimas į langą, reljefas, skrydžio fizika, kamera ir žaidimo taisyklės.</p>
+<p><b>Priemonės.</b> C#, .NET 9, WinForms (tik langui). Iš <code>System.Numerics</code> naudojami vektorių ir kvaternionų tipai bei kameros ir perspektyvos matricos. Linijos, trikampiai, nukirpimas, gylio buferis, šviesa, tekstūros, TGA skaitymas, PNG rašymas, triukšmas, reljefas ir skrydžio fizika parašyti savarankiškai. Modelis – iš TinyRenderer pamokų.</p>
 </footer>
 </body>
 </html>
