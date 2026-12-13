@@ -10,7 +10,7 @@ public class FlyCamera
 	public float Yaw;   //radianais. 0 - žiūri į -z, teigiamas - pasisuka į dešinę
 	public float Pitch; //radianais. 0 - horizontaliai, teigiamas - aukštyn
 
-	public float Speed = 15;                     //vienetų per sekundę
+	public float Speed = 30;                     //vienetų per sekundę
 	public float FastMultiplier = 4;             //laikant Faster
 	public float TurnSpeed = MathF.PI / 2;       //90 laipsnių per sekundę
 	public const float MaxPitch = 85 * MathF.PI / 180; //ties 90 laipsnių žiūrėtų tiesiai aukštyn ir "viršus" taptų neaiškus
@@ -101,7 +101,7 @@ public class FlyCamera
 	{
 		Camera camera = new Camera(Position, Position + Forward(), fovDegrees);
 		camera.Near = 0.3f;
-		camera.Far = 500;
+		camera.Far = 2000; //sala 640 vienetų pločio - turi matytis visa
 		return camera;
 	}
 }

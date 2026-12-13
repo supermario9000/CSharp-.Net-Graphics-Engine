@@ -16,19 +16,23 @@ public class Game
 
 	private readonly Image frame;
 	private readonly DepthBuffer depth;
-	private readonly TestScene scene;
+	private readonly World world;
 	private readonly FlyCamera camera;
 
 	private bool paused;
 	private float time;       //žaidimo laikas sekundėmis. Per pauzę nedidėja
 	private int trianglesDrawn;
 
-	public Game()
+	//seed - sėkla: tas pats skaičius visada duoda tą pačią salą
+	public Game(int seed = 7)
 	{
 		frame = new Image(Width, Height);
 		depth = new DepthBuffer(Width, Height);
-		scene = new TestScene();
-		camera = new FlyCamera(new Vector3(0, 8, 45), 0, -0.15f);
+		world = new World(seed);
+
+		//pradžia: virš jūros pietiniame salos krašte, žiūrint į salos centrą (-z kryptimi), truputį žemyn
+		float startZ = world.Terrain.Size() / 2;
+		camera = new FlyCamera(new Vector3(0, world.Terrain.MaxHeight, startZ), 0, -0.2f);
 	}
 
 	//vienas logikos žingsnis, dt sekundžių
@@ -51,7 +55,7 @@ public class Game
 	{
 		frame.Clear(Sky);
 		depth.Clear();
-		trianglesDrawn = scene.Draw(frame, depth, camera.ToCamera(), time);
+		trianglesDrawn = world.Draw(frame, depth, camera.ToCamera());
 	}
 
 	public Image Frame()
@@ -78,6 +82,11 @@ public class Game
 	public int TrianglesDrawn()
 	{
 		return trianglesDrawn;
+	}
+
+	public World World()
+	{
+		return world;
 	}
 
 	public FlyCamera Camera()

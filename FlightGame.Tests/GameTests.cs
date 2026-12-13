@@ -104,66 +104,17 @@ public class FlyCameraTests
 	}
 }
 
-public class TestSceneTests
-{
-	[Fact]
-	public void GroundHasTwoTrianglesPerTile()
-	{
-		Model ground = TestScene.Ground(3, 2);
-		Assert.Equal(16, ground.NVerts());
-		Assert.Equal(18, ground.NFaces());
-	}
-
-	[Fact]
-	public void GroundIsCenteredAndFlat()
-	{
-		Model ground = TestScene.Ground(4, 5);
-		Assert.Equal(new Vector3(-10, 0, -10), ground.Vert(0));
-		Assert.Equal(new Vector3(10, 0, 10), ground.Vert(ground.NVerts() - 1));
-	}
-
-	[Fact]
-	public void GroundFacesUp()
-	{
-		//jei normalės rodytų žemyn, atmetant nusisukusius trikampius žemė dingtų
-		Model ground = TestScene.Ground(3, 1);
-		for (int i = 0; i < ground.NFaces(); i++)
-		{
-			Vector3 normal = VectorMath.TriangleNormal(ground.Vert(i, 0), ground.Vert(i, 1), ground.Vert(i, 2));
-			Assert.Equal(1, normal.Y, 5);
-		}
-	}
-
-	[Fact]
-	public void GroundColorsAreACheckerboardOfTiles()
-	{
-		Pixel[] colors = TestScene.GroundColors(2);
-		Assert.Equal(8, colors.Length);
-		Assert.Equal(colors[0], colors[1]); //abu pirmo langelio trikampiai
-		Assert.NotEqual(colors[0], colors[2]); //kaimynas kitos spalvos
-		Assert.Equal(colors[0], colors[6]); //įstrižai - tos pačios
-	}
-
-	[Fact]
-	public void InvalidGroundIsRejected()
-	{
-		Assert.Throws<ArgumentException>(() => TestScene.Ground(0, 1));
-		Assert.Throws<ArgumentException>(() => TestScene.Ground(2, 0));
-	}
-}
-
 public class GameTests
 {
 	[Fact]
-	public void FirstFrameShowsSkyAboveAndGroundBelow()
+	public void FirstFrameShowsSkyAboveAndTheWorldBelow()
 	{
 		Game game = new Game();
 		game.Render();
 		Image frame = game.Frame();
 
 		Assert.Equal(Game.Sky, frame.GetPixel(0, 0));
-		Pixel bottom = frame.GetPixel(Game.Width / 2, Game.Height - 1);
-		Assert.True(bottom.G > bottom.R && bottom.G > bottom.B, "The bottom of the screen should be green ground");
+		Assert.NotEqual(Game.Sky, frame.GetPixel(Game.Width / 2, Game.Height - 1)); //apačioje - sala arba jūra, ne dangus
 		Assert.True(game.TrianglesDrawn() > 0);
 	}
 
