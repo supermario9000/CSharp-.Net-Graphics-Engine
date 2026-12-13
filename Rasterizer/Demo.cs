@@ -502,7 +502,7 @@ public static class Demo
   .text { max-width: 780px; color: #333; white-space: pre-line; }
   .pictures { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 16px; }
   figure { margin: 0; flex: 1 1 300px; max-width: 520px; }
-  figure img { width: 100%; display: block; border-radius: 6px; image-rendering: pixelated; background: #000; }
+  figure img { width: 100%; display: block; border-radius: 6px; background: #000; }
   figcaption { font-size: 14px; color: #555; margin-top: 6px; }
   .pipeline { font-family: ui-monospace, monospace; background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 10px 14px; display: inline-block; margin-top: 8px; }
   code { font-family: ui-monospace, monospace; background: #e9e9e6; padding: 1px 5px; border-radius: 4px; }
