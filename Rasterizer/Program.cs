@@ -311,8 +311,10 @@ public class Model
 
 	public Model(string filename)
 	{
+		int lineNumber = 0;
 		foreach (string line in File.ReadLines(filename))
 		{
+			lineNumber++;
 			string[] parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries); // split on any whitespace
 			if (parts.Length == 0)
 			{
@@ -321,25 +323,63 @@ public class Model
 
 			if (parts[0] == "v") // vertex: v x y z
 			{
-				float x = float.Parse(parts[1], CultureInfo.InvariantCulture);
-				float y = float.Parse(parts[2], CultureInfo.InvariantCulture);
-				float z = float.Parse(parts[3], CultureInfo.InvariantCulture);
-				verts.Add(new Vector3(x, y, z));
+				if (parts.Length < 4)
+				{
+					throw Error("A vertex needs 3 numbers", lineNumber, line);
+				}
+
+				float[] xyz = new float[3];
+				for (int i = 0; i < 3; i++)
+				{
+					if (!float.TryParse(parts[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out xyz[i]) || !float.IsFinite(xyz[i]))
+					{
+						throw Error("Not a number: " + parts[i + 1], lineNumber, line);
+					}
+				}
+				verts.Add(new Vector3(xyz[0], xyz[1], xyz[2]));
 			}
 			else if (parts[0] == "f") // triangle: f 1/2/3 4/5/6 7/8/9
 			{
 				if (parts.Length != 4)
 				{
-					throw new InvalidDataException("Only triangles are supported: " + line);
+					throw Error("Only triangles are supported", lineNumber, line);
 				}
 
 				for (int i = 1; i <= 3; i++)
 				{
-					int index = int.Parse(parts[i].Split('/')[0]); // the number before the first /
-					facetVrt.Add(index - 1);                       // .obj counts from 1, C# from 0
+					int index;
+					if (!int.TryParse(parts[i].Split('/')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out index)) // the number before the first /
+					{
+						throw Error("Not a vertex number: " + parts[i], lineNumber, line);
+					}
+
+					if (index < 0)
+					{
+						index = verts.Count + index; // negative counts from the end: -1 is the last vertex
+					}
+					else
+					{
+						index = index - 1; // .obj counts from 1, C# from 0
+					}
+
+					if (index < 0 || index >= verts.Count)
+					{
+						throw Error("There is no vertex " + parts[i], lineNumber, line);
+					}
+					facetVrt.Add(index);
 				}
 			}
 		}
+
+		if (NFaces() == 0)
+		{
+			throw new InvalidDataException("The file has no triangles: " + filename);
+		}
+	}
+
+	private static InvalidDataException Error(string problem, int lineNumber, string line)
+	{
+		return new InvalidDataException($"{problem} (line {lineNumber}: {line})");
 	}
 
 	public int NVerts() // number of vertices
@@ -370,8 +410,9 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 	{
 		TrikampiuEksperimentai();
 		SpalvuEksperimentai();
-		PagrindiniaiEksperimentai();
+		KuboEksperimentai();
 		RenderObjFile("C:/Users/Marijus/Downloads/diablo3_pose.obj");
+		PagrindiniaiEksperimentai(); //paskutinis, nes trunka apie minutę
 	}
 
 	static void Print (Image img)
@@ -769,9 +810,89 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		}
 	}
 
+	//eksperimentas 11 - 3D kubas iš skirtingų kameros vietų
+	static void KuboEksperimentai()
+	{
+		Vector3 center = Vector3.Zero;
+		DrawCubeImage("11_1_priekis", new Camera(new Vector3(0, 0, 5), center));
+		DrawCubeImage("11_2_kampas", new Camera(new Vector3(4, 3, 5), center));
+		DrawCubeImage("11_3_is_virsaus", new Camera(new Vector3(0, 5, 0), center));
+		DrawCubeImage("11_4_toliau", new Camera(new Vector3(8, 6, 10), center));          //2 kartus toliau negu 11_2
+		DrawCubeImage("11_5_platus_kampas", new Camera(new Vector3(4, 3, 5), center, 100)); //ta pati vieta kaip 11_2
+		DrawCubeImage("11_6_viduje", new Camera(center, new Vector3(0.3f, 0.2f, -1), 100)); //dalis kubo yra už kameros
+
+		//11.7 - trys vienodi kubai: kuo toliau, tuo mažesni. Pasukti, kad matytųsi ir world matrica
+		Image img = new Image(256, 256);
+		img.Clear();
+		Camera camera = new Camera(new Vector3(0, 2, 6), new Vector3(0, 0, -4));
+		Matrix4x4 rotate = VectorMath.RotationY(0.6f);
+		Wireframe.DrawCube(img, VectorMath.Multiply(rotate, VectorMath.Translation(-2, 0, 0)), camera, new Pixel(255, 0, 0, 255));
+		Wireframe.DrawCube(img, VectorMath.Multiply(rotate, VectorMath.Translation(0, 0, -6)), camera, new Pixel(0, 255, 0, 255));
+		Wireframe.DrawCube(img, VectorMath.Multiply(rotate, VectorMath.Translation(4, 0, -12)), camera, new Pixel(0, 0, 255, 255));
+		SaveImageAsPPM(img, "11_7_trys_kubai");
+	}
+
+	static void DrawCubeImage(string fileName, Camera camera)
+	{
+		Image img = new Image(256, 256);
+		img.Clear();
+		Wireframe.DrawCube(img, Matrix4x4.Identity, camera, new Pixel(255, 255, 255, 255));
+		SaveImageAsPPM(img, fileName);
+	}
+
+	//eksperimentas 12 - modelis iš .obj failo
 	static void RenderObjFile(string filePath)
 	{
-		
+		try
+		{
+			Model model = new Model(filePath);
+			Console.WriteLine($"Experiment 12: {model.NVerts()} vertices, {model.NFaces()} triangles");
+
+			Matrix4x4 world = FitToUnitSize(model);
+			Pixel white = new Pixel(255, 255, 255, 255);
+
+			Image img = new Image(800, 800);
+			img.Clear();
+			Wireframe.DrawModel(img, model, world, new Camera(new Vector3(0, 0, 2.2f), Vector3.Zero), white);
+			SaveImageAsPPM(img, "12_1_modelis_priekis");
+
+			img.Clear();
+			Wireframe.DrawModel(img, model, world, new Camera(new Vector3(1.4f, 0.8f, 1.5f), Vector3.Zero), white);
+			SaveImageAsPPM(img, "12_2_modelis_kampas");
+		}
+		catch (IOException e) //pvz. failo nėra
+		{
+			Console.WriteLine($"Could not read `{filePath}`: {e.Message}");
+		}
+		catch (UnauthorizedAccessException e)
+		{
+			Console.WriteLine($"No permission to read `{filePath}`: {e.Message}");
+		}
+		catch (InvalidDataException e) //failas yra, bet jo turinys blogas
+		{
+			Console.WriteLine($"Bad model `{filePath}`: {e.Message}");
+		}
+	}
+
+	//world matrica, kuri bet kokio dydžio modelį perkelia į (0,0,0) ir sumažina / padidina taip, kad jis tilptų į spindulio 1 rutulį
+	static Matrix4x4 FitToUnitSize(Model model)
+	{
+		Vector3 min = model.Vert(0);
+		Vector3 max = model.Vert(0);
+		for (int i = 1; i < model.NVerts(); i++)
+		{
+			min = Vector3.Min(min, model.Vert(i));
+			max = Vector3.Max(max, model.Vert(i));
+		}
+
+		Vector3 center = (min + max) / 2;
+		float radius = VectorMath.Length(max - min) / 2;
+		float scale = 1;
+		if (radius > 0)
+		{
+			scale = 1 / radius;
+		}
+		return VectorMath.Multiply(VectorMath.Translation(-center.X, -center.Y, -center.Z), VectorMath.Scaling(scale, scale, scale));
 	}
 
 }
