@@ -5,10 +5,10 @@ public class WireframeTests
 	[Fact]
 	public void Screen_coordinates_map_to_the_right_pixels()
 	{
-		Assert.Equal((0, 0), Wireframe.ToScreen(new Vector4(-1, 1, 0, 1), 101, 51));     //viršus, kairė
-		Assert.Equal((100, 50), Wireframe.ToScreen(new Vector4(1, -1, 0, 1), 101, 51));  //apačia, dešinė
-		Assert.Equal((50, 25), Wireframe.ToScreen(new Vector4(0, 0, 0, 1), 101, 51));    //centras
-		Assert.Equal((75, 25), Wireframe.ToScreen(new Vector4(2, 0, 0, 4), 101, 51));    //dalinama iš w
+		Assert.Equal((0, 0), Projection.ToScreen(new Vector4(-1, 1, 0, 1), 101, 51));     //viršus, kairė
+		Assert.Equal((100, 50), Projection.ToScreen(new Vector4(1, -1, 0, 1), 101, 51));  //apačia, dešinė
+		Assert.Equal((50, 25), Projection.ToScreen(new Vector4(0, 0, 0, 1), 101, 51));    //centras
+		Assert.Equal((75, 25), Projection.ToScreen(new Vector4(2, 0, 0, 4), 101, 51));    //dalinama iš w
 	}
 
 	[Fact]

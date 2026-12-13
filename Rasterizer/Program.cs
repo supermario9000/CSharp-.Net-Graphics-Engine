@@ -267,6 +267,51 @@ public class Image
 		}
 	}
 
+	//trikampis su gyliu kiekvienoje viršūnėje (z1, z2, z3). Pikselis piešiamas tik jei jis arčiau už tai, kas jau nupiešta.
+	//gylis susilieja lygiai taip pat, kaip spalvos ankstesniame metode.
+	//koordinatės su trupmenomis: 3D taškai beveik niekada nepataiko tiksliai į pikselio centrą, o suapvalinus
+	//daug pikselių centrų atsidurtų tiksliai ant dviejų sienų bendros briaunos, kur abiejų gylis vienodas.
+	//vienodas gylis: pikselis NEperpiešiamas, todėl laimi pirmas nupieštas trikampis
+	public void FillTriangle(float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, Pixel color, DepthBuffer depth)
+	{
+		if (depth.width != width || depth.height != height)
+		{
+			throw new ArgumentException("The depth buffer must be the same size as the image");
+		}
+
+		float area = Edge(x1, y1, x2, y2, x3, y3);
+		if (area == 0)
+		{
+			return;
+		}
+
+		//tik pikseliai, kurių centras gali būti trikampyje
+		int minX = Math.Max((int)MathF.Ceiling(MathF.Min(x1, MathF.Min(x2, x3))), 0);
+		int maxX = Math.Min((int)MathF.Floor(MathF.Max(x1, MathF.Max(x2, x3))), width - 1);
+		int minY = Math.Max((int)MathF.Ceiling(MathF.Min(y1, MathF.Min(y2, y3))), 0);
+		int maxY = Math.Min((int)MathF.Floor(MathF.Max(y1, MathF.Max(y2, y3))), height - 1);
+
+		for (int y = minY; y <= maxY; y++)
+		{
+			for (int x = minX; x <= maxX; x++)
+			{
+				float w1 = Edge(x2, y2, x3, y3, x, y) / area;
+				float w2 = Edge(x3, y3, x1, y1, x, y) / area;
+				float w3 = Edge(x1, y1, x2, y2, x, y) / area;
+
+				if (w1 >= 0 && w2 >= 0 && w3 >= 0)
+				{
+					float z = w1 * z1 + w2 * z2 + w3 * z3;
+					if (z < depth.Get(x, y)) //arčiau už viską, kas čia jau nupiešta
+					{
+						depth.Set(x, y, z);
+						ekranas[y * width + x] = color;
+					}
+				}
+			}
+		}
+	}
+
 	//sumaišo vieną spalvos kanalą. Skaičiuojama su double, į byte verčiama tik pabaigoje:
 	//suapvalinama iki artimiausio sveikojo skaičiaus ir apribojama iki 0-255
 	private static byte Blend(double w1, double w2, double w3, byte v1, byte v2, byte v3)
@@ -277,6 +322,12 @@ public class Image
 
 	// which side of the line A->B point P is on: positive = one side, negative = the other, 0 = on the line
 	private static int Edge(int ax, int ay, int bx, int by, int px, int py)
+	{
+		return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+	}
+
+	//tas pats su trupmeninėmis koordinatėmis
+	private static float Edge(float ax, float ay, float bx, float by, float px, float py)
 	{
 		return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
 	}
@@ -377,6 +428,51 @@ public class Model
 		}
 	}
 
+	//modelis iš jau turimų viršūnių. faces - po 3 viršūnių numerius (nuo 0) kiekvienam trikampiui
+	public Model(List<Vector3> verts, List<int> faces)
+	{
+		if (faces.Count % 3 != 0)
+		{
+			throw new ArgumentException("Every triangle needs 3 vertices");
+		}
+		foreach (int index in faces)
+		{
+			if (index < 0 || index >= verts.Count)
+			{
+				throw new ArgumentException("There is no vertex " + index);
+			}
+		}
+		this.verts = new List<Vector3>(verts);   //kopijos, kad vėliau pakeitus sąrašus, modelis nepasikeistų
+		this.facetVrt = new List<int>(faces);
+	}
+
+	//kubas nuo -1 iki 1 iš 12 trikampių (po 2 kiekvienai sienai).
+	//žiūrint į sieną iš lauko, jos trikampių viršūnės eina prieš laikrodžio rodyklę - to prireiks 10 etape
+	public static Model Cube()
+	{
+		List<Vector3> corners = new List<Vector3>
+		{
+			new Vector3(-1, -1, -1), //0
+			new Vector3( 1, -1, -1), //1
+			new Vector3( 1,  1, -1), //2
+			new Vector3(-1,  1, -1), //3
+			new Vector3(-1, -1,  1), //4
+			new Vector3( 1, -1,  1), //5
+			new Vector3( 1,  1,  1), //6
+			new Vector3(-1,  1,  1)  //7
+		};
+		List<int> faces = new List<int>
+		{
+			4, 5, 6,  4, 6, 7, //priekis (z = 1)
+			0, 3, 2,  0, 2, 1, //galas (z = -1)
+			5, 1, 2,  5, 2, 6, //dešinė (x = 1)
+			0, 4, 7,  0, 7, 3, //kairė (x = -1)
+			7, 6, 2,  7, 2, 3, //viršus (y = 1)
+			0, 1, 5,  0, 5, 4  //apačia (y = -1)
+		};
+		return new Model(corners, faces);
+	}
+
 	private static InvalidDataException Error(string problem, int lineNumber, string line)
 	{
 		return new InvalidDataException($"{problem} (line {lineNumber}: {line})");
@@ -411,6 +507,7 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		TrikampiuEksperimentai();
 		SpalvuEksperimentai();
 		KuboEksperimentai();
+		GylioEksperimentai();
 		RenderObjFile("C:/Users/Marijus/Downloads/diablo3_pose.obj");
 		PagrindiniaiEksperimentai(); //paskutinis, nes trunka apie minutę
 	}
@@ -859,6 +956,18 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 			img.Clear();
 			Wireframe.DrawModel(img, model, world, new Camera(new Vector3(1.4f, 0.8f, 1.5f), Vector3.Zero), white);
 			SaveImageAsPPM(img, "12_2_modelis_kampas");
+
+			//12.3-12.4 - užpildyti trikampiai. Kiekvienas trikampis atsitiktinės spalvos, kad matytųsi, kurie uždengia kuriuos
+			Pixel[] colors = RandomColors(model.NFaces(), 1);
+			DepthBuffer depth = new DepthBuffer(img.width, img.height);
+			img.Clear();
+			Solid.DrawModel(img, depth, model, world, new Camera(new Vector3(0, 0, 2.2f), Vector3.Zero), colors);
+			SaveImageAsPPM(img, "12_3_modelis_uzpildytas");
+
+			img.Clear();
+			depth.Clear();
+			Solid.DrawModel(img, depth, model, world, new Camera(new Vector3(1.4f, 0.8f, 1.5f), Vector3.Zero), colors);
+			SaveImageAsPPM(img, "12_4_modelis_uzpildytas_kampas");
 		}
 		catch (IOException e) //pvz. failo nėra
 		{
@@ -872,6 +981,104 @@ class Program // kaip int main() per c++, csharp neleidzia funkciju apsirasyti p
 		{
 			Console.WriteLine($"Bad model `{filePath}`: {e.Message}");
 		}
+	}
+
+	//eksperimentas 13 - užpildytas 3D kubas ir gylio buferis
+	static void GylioEksperimentai()
+	{
+		Model cube = Model.Cube();
+		Pixel[] faceColors = CubeColors();
+		Image img = new Image(256, 256);
+		DepthBuffer depth = new DepthBuffer(256, 256);
+
+		//13.1 - kubas iš kampo: matomos 3 sienos
+		img.Clear();
+		Solid.DrawModel(img, depth, cube, Matrix4x4.Identity, new Camera(new Vector3(4, 3, 5), Vector3.Zero), faceColors);
+		SaveImageAsPPM(img, "13_1_kubas");
+
+		//13.2 - du vienas per kitą einantys trikampiai: kiekvienas matomas ten, kur jis arčiau
+		List<Vector3> corners = new List<Vector3>
+		{
+			new Vector3(-2, -1, -1), new Vector3(2, -1, 1), new Vector3(0, 1.5f, 0), //raudonas: kairė toli, dešinė arti
+			new Vector3(-2, 1, 1), new Vector3(2, 1, -1), new Vector3(0, -1.5f, 0)   //žalias: atvirkščiai
+		};
+		Model crossing = new Model(corners, new List<int> { 0, 1, 2, 3, 4, 5 });
+		img.Clear();
+		depth.Clear();
+		Solid.DrawModel(img, depth, crossing, Matrix4x4.Identity, new Camera(new Vector3(0, 0, 5), Vector3.Zero),
+			new Pixel[] { new Pixel(255, 0, 0, 255), new Pixel(0, 255, 0, 255) });
+		SaveImageAsPPM(img, "13_2_kertantys_trikampiai");
+
+		//13.3 - sukamas kubas. Tikriname, ar atvirkščia trikampių tvarka duoda tą patį vaizdą.
+		//kartais (~4% kadrų) skiriasi 1 pikselis kubo kontūre: ten, kur matoma ir nematoma siena susiliečia,
+		//abiejų gylis vienodas, todėl laimi pirma nupiešta. Tai išspręs 10 etapo nematomų sienų atmetimas (back-face culling)
+		Model reversedCube = Reversed(cube);
+		Pixel[] reversedColors = (Pixel[])faceColors.Clone();
+		Array.Reverse(reversedColors);
+		Image reversedImg = new Image(256, 256);
+		DepthBuffer reversedDepth = new DepthBuffer(256, 256);
+		Camera camera = new Camera(new Vector3(0, 1.5f, 5), Vector3.Zero);
+		for (int frame = 0; frame < 4; frame++)
+		{
+			Matrix4x4 world = VectorMath.Multiply(VectorMath.RotationX(0.4f * frame), VectorMath.RotationY(0.7f * frame));
+
+			img.Clear();
+			depth.Clear(); //be šito liktų praeito kadro gyliai ir naujas kubas būtų piešiamas tik ten, kur jis arčiau už seną
+			Solid.DrawModel(img, depth, cube, world, camera, faceColors);
+			SaveImageAsPPM(img, "13_3_sukamas_kubas_" + (frame + 1));
+
+			reversedImg.Clear();
+			reversedDepth.Clear();
+			Solid.DrawModel(reversedImg, reversedDepth, reversedCube, world, camera, reversedColors);
+			Console.WriteLine($"Experiment 13.3 frame {frame + 1}: different pixels when drawn in reverse order: {CountDifferentPixels(img, reversedImg)} (0, sometimes 1 on the outline)");
+		}
+	}
+
+	//po vieną spalvą kiekvienai kubo sienai (2 trikampiai iš eilės - ta pati spalva)
+	static Pixel[] CubeColors()
+	{
+		Pixel[] faces =
+		{
+			new Pixel(255, 0, 0, 255),   //priekis
+			new Pixel(0, 255, 255, 255), //galas
+			new Pixel(0, 255, 0, 255),   //dešinė
+			new Pixel(255, 0, 255, 255), //kairė
+			new Pixel(0, 0, 255, 255),   //viršus
+			new Pixel(255, 255, 0, 255)  //apačia
+		};
+		Pixel[] colors = new Pixel[12];
+		for (int i = 0; i < 12; i++)
+		{
+			colors[i] = faces[i / 2];
+		}
+		return colors;
+	}
+
+	//tas pats modelis, tik trikampiai atvirkštine tvarka
+	static Model Reversed(Model model)
+	{
+		List<Vector3> corners = new List<Vector3>();
+		List<int> faces = new List<int>();
+		for (int i = model.NFaces() - 1; i >= 0; i--)
+		{
+			for (int j = 0; j < 3; j++)
+			{
+				corners.Add(model.Vert(i, j));
+				faces.Add(corners.Count - 1);
+			}
+		}
+		return new Model(corners, faces);
+	}
+
+	static Pixel[] RandomColors(int count, int seed)
+	{
+		Random random = new Random(seed);
+		Pixel[] colors = new Pixel[count];
+		for (int i = 0; i < count; i++)
+		{
+			colors[i] = new Pixel((byte)random.Next(40, 256), (byte)random.Next(40, 256), (byte)random.Next(40, 256), 255);
+		}
+		return colors;
 	}
 
 	//world matrica, kuri bet kokio dydžio modelį perkelia į (0,0,0) ir sumažina / padidina taip, kad jis tilptų į spindulio 1 rutulį
