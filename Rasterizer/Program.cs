@@ -47,6 +47,14 @@ public class Image
 		return ekranas[y * width + x]; // grąžinama kopija, nes Pixel yra struct
 	}
 
+	//visi pikseliai iš karto, tik skaitymui (eilutė po eilutės, kaip ekranas[y*width+x]).
+	//reikalinga langui: kas kadrą kviesti GetPixel kiekvienam pikseliui būtų per lėta.
+	//ReadOnlySpan - "langas" į tą patį masyvą be kopijavimo, per kurį nieko negalima pakeisti
+	public ReadOnlySpan<Pixel> Pixels()
+	{
+		return ekranas;
+	}
+
 	public void Clear(Pixel color) //visą ekraną nudažome viena spalva
 	{
 		Array.Fill(ekranas,color); //ši funkcija būtų 2 ciklai, jei būtų 2d masyvas.

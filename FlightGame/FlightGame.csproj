@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- WinExe: programa be konsolės lango. net9.0-windows + UseWindowsForms: WinForms veikia tik Windows -->
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>FlightGame</RootNamespace>
+    <AssemblyName>Skrydis</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- žaidimas naudoja tą patį piešimo branduolį, branduolys apie langą nieko nežino -->
+    <ProjectReference Include="..\Rasterizer\Rasterizer.csproj" />
+  </ItemGroup>
+
+</Project>
